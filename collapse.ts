@@ -168,11 +168,10 @@ export default function (pi: ExtensionAPI) {
 					const msg = await reg.streamSimple(
 						model,
 						{ systemPrompt: job.kind === "think" ? THINK_SYSTEM : SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: KIND_HINT[job.kind] + job.text }], timestamp: Date.now() }] },
-						// Headroom for reasoning models: a 40-token budget gets eaten by thinking.
+						// No `reasoning` option = thinking off. Headroom stays in case the model thinks anyway.
 						// sessionId routes the request (Go wants x-opencode-session).
 						{
 							maxTokens: 300,
-							reasoning: "minimal",
 							signal: AbortSignal.timeout(20_000),
 							sessionId: lastCtx?.sessionManager?.getSessionId?.(),
 						},
