@@ -396,10 +396,11 @@ export default function (pi: ExtensionAPI) {
 					// The AI intent when there is one; meanwhile (or for a short call) the plain gist.
 					return {
 						render(width: number) {
-							const room = width - 2 - visibleWidth(head);
 							const intent = !skill ? aiIntent("tool", `${label(toolName)}: ${String(args?.command ?? args?.code ?? raw)}`, ctx.invalidate) : undefined;
-							const text = cut(intent ?? raw, room);
-							return ["  " + head + (intent ? styled(text, (t) => theme.fg("dim", t), CAPS_ON_TOOL) : theme.fg("dim", text))];
+							// Once the call is done and its summary is in, the "✓ bash 201ms ·" part hides (it shows when expanded).
+							const h = intent && !ctx.isPartial ? `${theme.fg("dim", "▸")} ` : head;
+							const text = cut(intent ?? raw, width - 2 - visibleWidth(h));
+							return ["  " + h + (intent ? styled(text, (t) => theme.fg("dim", t), CAPS_ON_TOOL) : theme.fg("dim", text))];
 						},
 						invalidate() {},
 					};
