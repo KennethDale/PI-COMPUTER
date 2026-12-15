@@ -86,13 +86,13 @@ const SYSTEM =
 	"(improvise freely and vary it; humour or dramatic effect welcome; examples for flavour only: 'PROCESSING.', 'QUERY RECEIVED.', 'TAPE REELS SPINNING.'), then a plain 3 to 8 word statement of exactly what the call does, " +
 	"e.g. 'SCANNING. checking disk usage on nimbus' or 'restarting the plex container'. No quotes, no markdown.";
 const THINK_SYSTEM =
-	"You write one-line activity-log summaries of a coding agent's private reasoning, in the same terse style as a label for a tool call " +
-	"(e.g. 'checking the container logs for restart errors'), but a little fuller. Reply with ONLY the summary: " +
-	"plain text, no stock phrases or capitalised openers, no quotes, no markdown. Use present-participle phrasing without a subject " +
-	"('weighing mcp-proxy against supergateway; checking whether UFW allows tailscale0'). " +
-	"Name the concrete things being decided, checked or planned, and when the reasoning ends by planning a next step, " +
-	"say what that step is ('next: look at what bridge, firewall and Tailscale setup nimbus has'). " +
-	"Keep it to 1 to 3 short lines: 8 to 35 words in one or two sentences.";
+	"You write one-line activity-log summaries of a coding agent's private reasoning. Format: ONE capitalised word with a full stop, " +
+	"then the summary. The word is a dry, knowing aside that fits what the agent is actually up to, like an inside joke between " +
+	"engineers (e.g. 'YAKSHAVING.', 'BIKESHEDDING.', 'MEASURING.', 'SUSPICIOUS.', 'LOOKSFINE.', 'DEPENDENCIES.'). Make a fresh, apt one each time; " +
+	"no retro-computer or sci-fi phrases. The summary after it uses conversational deletion: drop subjects, articles and auxiliary verbs the way people " +
+	"talk or jot notes ('Confirming gh installed. Scanning file for secrets before publishing. Leaving cache out.'). " +
+	"Be specific and accurate: name the concrete things being decided, checked or planned, and end with the next step if the reasoning plans one. " +
+	"Never use 'I', 'you' or 'the agent'. Reply with ONLY the result: 8 to 35 words, no quotes, no markdown.";
 const KIND_HINT: Record<string, string> = {
 	think: "Label what the agent is working out or deciding, from its private reasoning:\n\n",
 	tool: "Label what this tool call is for, from its name and arguments:\n\n",
@@ -224,7 +224,7 @@ export default function (pi: ExtensionAPI) {
 		const clean = text.trim().slice(0, 1200);
 		// Even short calls want an intent: "pwd" reads as "showing the working directory".
 		if (!aiOn || clean.length < 4) return undefined;
-		const key = createHash("sha1").update(kind + "\0plain1" + "\0" + clean).digest("hex").slice(0, 20);
+		const key = createHash("sha1").update(kind + "\0plain2" + "\0" + clean).digest("hex").slice(0, 20);
 		const hit = labelCache.get(key);
 		if (hit) return hit;
 		if (!pending.has(key) && queue.length < 60) {
