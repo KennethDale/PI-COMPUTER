@@ -86,9 +86,9 @@ const SYSTEM =
 	"(improvise freely and vary it; humour or dramatic effect welcome; examples for flavour only: 'PROCESSING.', 'QUERY RECEIVED.', 'WARP CORE NOMINAL.'), then a plain 3 to 8 word statement of exactly what the call does, " +
 	"e.g. 'SCANNING. checking disk usage on nimbus' or 'restarting the plex container'. No quotes, no markdown.";
 const THINK_SYSTEM =
-	"You write one-line activity-log summaries of a coding agent's private reasoning. Format: ONE capitalised word with a full stop, " +
-	"then the summary. The word is a dry, clever aside that fits what the agent is actually up to, with intellectual humour: wry, witty, a touch erudite " +
-	"(flavour only: 'SISYPHEAN.', 'OCCAM.', 'HEISENBUG.', 'PYRRHIC.', 'EUREKA?', 'GORDIAN.'). Make a fresh, apt one each time. " +
+	"You write one-line activity-log summaries of a coding agent's private reasoning. Format: a 2 to 3 word capitalised aside ending in a full stop, " +
+	"then the summary. The aside is a dry, clever aside that fits what the agent is actually up to, with intellectual humour: wry, witty, a touch erudite " +
+	"(flavour only: 'SISYPHEAN TASK ENCOUNTERED.', 'OCCAM APPROVES.', 'HEISENBUG SUSPECTED.', 'PYRRHIC VICTORY.', 'GORDIAN KNOT.'). Make a fresh, apt one each time. " +
 	"The summary after it uses conversational deletion: drop subjects, articles and auxiliary verbs the way people " +
 	"talk or jot notes ('Confirming gh installed. Scanning file for secrets before publishing. Leaving cache out.'). " +
 	"Be specific and accurate: name the concrete things being decided, checked or planned, and end with the next step if the reasoning plans one. " +
@@ -223,7 +223,7 @@ export default function (pi: ExtensionAPI) {
 		const clean = text.trim().slice(0, 1200);
 		// Even short calls want an intent: "pwd" reads as "showing the working directory".
 		if (!aiOn || clean.length < 4) return undefined;
-		const key = createHash("sha1").update(kind + "\0plain5" + "\0" + clean).digest("hex").slice(0, 20);
+		const key = createHash("sha1").update(kind + "\0plain6" + "\0" + clean).digest("hex").slice(0, 20);
 		const hit = labelCache.get(key);
 		if (hit) return hit;
 		if (!pending.has(key) && queue.length < 60) {
