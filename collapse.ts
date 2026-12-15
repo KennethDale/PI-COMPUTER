@@ -81,9 +81,9 @@ const AI_MODEL: [string, string] = ["opencode-go", "deepseek-v4.1-flash"]; // al
 const CACHE_FILE = join(homedir(), ".pi/agent/collapse-labels.json");
 const LEDGER = join(homedir(), ".pi/agent/go-bg-usage.jsonl"); // shared with quota.ts
 const SYSTEM =
-	"You write ultra-short activity-log labels for a coding agent, in the voice of an early science-fiction computer " +
-	"(1950s-60s mainframe, teletype console). Reply with ONLY the label: an optional stock computer phrase in capitals " +
-	"(improvise freely and vary it; humour or dramatic effect welcome; examples for flavour only: 'PROCESSING.', 'QUERY RECEIVED.', 'TAPE REELS SPINNING.'), then a plain 3 to 8 word statement of exactly what the call does, " +
+	"You write ultra-short activity-log labels for a coding agent, in the voice of a futuristic sci-fi computer " +
+	"(starship AI, holographic console). Reply with ONLY the label: an optional stock computer phrase in capitals " +
+	"(improvise freely and vary it; humour or dramatic effect welcome; examples for flavour only: 'PROCESSING.', 'QUERY RECEIVED.', 'WARP CORE NOMINAL.'), then a plain 3 to 8 word statement of exactly what the call does, " +
 	"e.g. 'SCANNING. checking disk usage on nimbus' or 'restarting the plex container'. No quotes, no markdown.";
 const THINK_SYSTEM =
 	"You write one-line activity-log summaries of a coding agent's private reasoning. Format: ONE capitalised word with a full stop, " +
@@ -224,7 +224,7 @@ export default function (pi: ExtensionAPI) {
 		const clean = text.trim().slice(0, 1200);
 		// Even short calls want an intent: "pwd" reads as "showing the working directory".
 		if (!aiOn || clean.length < 4) return undefined;
-		const key = createHash("sha1").update(kind + "\0plain4" + "\0" + clean).digest("hex").slice(0, 20);
+		const key = createHash("sha1").update(kind + "\0plain5" + "\0" + clean).digest("hex").slice(0, 20);
 		const hit = labelCache.get(key);
 		if (hit) return hit;
 		if (!pending.has(key) && queue.length < 60) {
