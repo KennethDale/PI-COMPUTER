@@ -3,7 +3,7 @@
 A [pi](https://github.com/earendil-works/pi-coding-agent) extension that folds tool calls and thinking blocks into one-line rows, with short labels written by a cheap model.
 
 - Tool calls: `▸ ✓ bash  SCANNING. checking disk usage on nimbus · 3.0s`, with an optional retro-computer catch phrase in capitals.
-- Thinking blocks: one row of 1-3 lines: a single dry one-word aside in capitals, then clipped notes with the subject and filler dropped, e.g. `YAKSHAVING. Weighing mcp-proxy vs supergateway. Checking firewall, Tailscale next.`
+- Thinking blocks: one row of 1-3 lines: a single witty one-word aside in capitals, then clipped notes with the subject and filler dropped, e.g. `SISYPHEAN. Weighing mcp-proxy vs supergateway. Checking firewall, Tailscale next.`
 - Click a row, or press ctrl+o, to expand it. `/collapse [on|off|ai on|ai off]` switches the behaviour.
 
 ## Install
