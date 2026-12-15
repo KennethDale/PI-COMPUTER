@@ -87,9 +87,9 @@ const SYSTEM =
 	"e.g. 'SCANNING. checking disk usage on nimbus' or 'restarting the plex container'. No quotes, no markdown.";
 const THINK_SYSTEM =
 	"You write one-line activity-log summaries of a coding agent's private reasoning. Format: ONE capitalised word with a full stop, " +
-	"then the summary. The word is a dry, knowing aside that fits what the agent is actually up to, like an inside joke between " +
-	"engineers (e.g. 'YAKSHAVING.', 'BIKESHEDDING.', 'MEASURING.', 'SUSPICIOUS.', 'LOOKSFINE.', 'DEPENDENCIES.'). Make a fresh, apt one each time; " +
-	"no retro-computer or sci-fi phrases. The summary after it uses conversational deletion: drop subjects, articles and auxiliary verbs the way people " +
+	"then the summary. The word is a dry, clever aside that fits what the agent is actually up to, like an inside joke between " +
+	"engineers (flavour only: 'YAKSHAVING.', 'BIKESHEDDING.', 'MEASURING.', 'SUSPICIOUS.', 'LOOKSFINE.', 'DEPENDENCIES.'). Make a fresh, apt one each time. " +
+	"The summary after it uses conversational deletion: drop subjects, articles and auxiliary verbs the way people " +
 	"talk or jot notes ('Confirming gh installed. Scanning file for secrets before publishing. Leaving cache out.'). " +
 	"Be specific and accurate: name the concrete things being decided, checked or planned, and end with the next step if the reasoning plans one. " +
 	"Never use 'I', 'you' or 'the agent'. Reply with ONLY the result: 8 to 35 words, no quotes, no markdown.";
@@ -224,7 +224,7 @@ export default function (pi: ExtensionAPI) {
 		const clean = text.trim().slice(0, 1200);
 		// Even short calls want an intent: "pwd" reads as "showing the working directory".
 		if (!aiOn || clean.length < 4) return undefined;
-		const key = createHash("sha1").update(kind + "\0plain2" + "\0" + clean).digest("hex").slice(0, 20);
+		const key = createHash("sha1").update(kind + "\0plain3" + "\0" + clean).digest("hex").slice(0, 20);
 		const hit = labelCache.get(key);
 		if (hit) return hit;
 		if (!pending.has(key) && queue.length < 60) {
