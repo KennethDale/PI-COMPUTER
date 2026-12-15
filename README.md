@@ -1,0 +1,13 @@
+# PI-COMPUTER
+
+A [pi](https://github.com/earendil-works/pi-coding-agent) extension that folds tool calls and thinking blocks into one-line rows, with short labels written by a cheap model.
+
+- Tool calls: `▸ ✓ bash  SCANNING. checking disk usage on nimbus · 3.0s`, with an optional retro-computer catch phrase in capitals.
+- Thinking blocks: one row of 1-3 lines in plain style, no catch phrase, e.g. `weighing mcp-proxy against supergateway; next: check nimbus's firewall and Tailscale setup`.
+- Click a row, or press ctrl+o, to expand it. `/collapse [on|off|ai on|ai off]` switches the behaviour.
+
+## Install
+
+Copy `collapse.ts` to `~/.pi/agent/extensions/` and run `/reload`.
+
+Labels come from the model set in `AI_MODEL` (default `opencode-go/deepseek-v4.1-flash`). Change it to a model you have. Prompts are `SYSTEM` (tools) and `THINK_SYSTEM` (thinking). Labels are cached in `~/.pi/agent/collapse-labels.json`.
