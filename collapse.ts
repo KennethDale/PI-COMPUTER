@@ -163,12 +163,16 @@ export default function (pi: ExtensionAPI) {
 			void (async () => {
 				try {
 					const reg = lastCtx?.modelRegistry;
-					const model = reg?.find(AI_MODEL[0], AI_MODEL[1]);
-					if (!model) throw new Error("no model");
+					const found = reg?.find(AI_MODEL[0], AI_MODEL[1]);
+					if (!found) throw new Error("no model");
+					// Thinking off. pi-ai only sends thinking:{type:"disabled"} when thinkingLevelMap.off
+					// isn't null, and the catalog has off:null for deepseek-v4.1-flash, so without this
+					// nothing is sent, DeepSeek thinks by default and runs out of maxTokens ("empty (length)").
+					const model = { ...found, thinkingLevelMap: { ...(found.thinkingLevelMap ?? {}), off: "off" } };
 					const msg = await reg.streamSimple(
 						model,
 						{ systemPrompt: job.kind === "think" ? THINK_SYSTEM : SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: KIND_HINT[job.kind] + job.text }], timestamp: Date.now() }] },
-						// No `reasoning` option = thinking off. Headroom stays in case the model thinks anyway.
+						// No `reasoning` option + the off override above = thinking disabled. Headroom stays in case it thinks anyway.
 						// sessionId routes the request (Go wants x-opencode-session).
 						{
 							maxTokens: 300,
@@ -379,6 +383,15 @@ export default function (pi: ExtensionAPI) {
 		if (EXEMPT.has(toolName)) return next();
 		const base = next();
 		const hide = (ctx: any) => collapsed && !ctx.expanded;
+		// pi's own renderers reuse ctx.lastComponent and expect their own previous return value, not our
+		// Box/one-line wrapper (bash calls .setText on it and throws -> pi's fallback layout, every other redraw).
+		const inner_ = (ctx: any, slot: string, fn: (c: any) => any) => {
+			const st = ctx.state ?? (ctx.state = {});
+			const key = "__collapseInner_" + slot;
+			const out = fn({ ...ctx, lastComponent: st[key] });
+			st[key] = out;
+			return out;
+		};
 
 		return {
 			renderShell: "self",
@@ -406,7 +419,7 @@ export default function (pi: ExtensionAPI) {
 					};
 				}
 				const inner = base?.renderCall
-					? base.renderCall(args, theme, ctx)
+					? inner_(ctx, "call", (c: any) => base.renderCall!(args, theme, c))
 					: new Text(`${theme.fg("toolTitle", theme.bold(toolName))} ${theme.fg("dim", argSummary(args))}`, 0, 0);
 				return boxed(inner, theme, ctx);
 			},
@@ -420,7 +433,7 @@ export default function (pi: ExtensionAPI) {
 					return new Container();
 				}
 				const inner = base?.renderResult
-					? base.renderResult(result, options, theme, ctx)
+					? inner_(ctx, "result", (c: any) => base.renderResult!(result, options, theme, c))
 					: new Text(theme.fg("toolOutput", resultText(result).split("\n").slice(0, options.expanded ? 400 : 10).join("\n")), 0, 0);
 				return boxed(inner, theme, ctx);
 			},
