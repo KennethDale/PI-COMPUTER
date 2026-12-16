@@ -21,9 +21,6 @@ import { Box, Container, Text, visibleWidth } from "@earendil-works/pi-tui";
 const FOLD_THINKING = true;
 
 /** Tools whose output the user needs to see in the thread. */
-/** A running tool call drops to the summary-only row after this long. */
-const SUMMARY_AFTER_MS = 1000;
-
 const EXEMPT = new Set(["questionnaire"]);
 
 const oneLine = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
@@ -408,19 +405,13 @@ export default function (pi: ExtensionAPI) {
 					const skill = skillOf(toolName, args);
 					const head = `${theme.fg("dim", "▸")} ${state} ${theme.fg("toolTitle", skill ? "skill" : label(toolName))}${time} `;
 					lastInvalidate = ctx.invalidate;
-					// Summary-only form kicks in once the call has run for SUMMARY_AFTER_MS, not only when it finishes.
-					const st = ctx.state ?? (ctx.state = {});
-					st.__collapseT0 ??= Date.now();
-					if (ctx.isPartial && !st.__collapseTimer) {
-						st.__collapseTimer = setTimeout(() => ctx.invalidate?.(), Math.max(0, SUMMARY_AFTER_MS - (Date.now() - st.__collapseT0)) + 20);
-					}
 					const raw = skill ?? argSummary(args);
 					// The AI intent when there is one; meanwhile (or for a short call) the plain gist.
 					return {
 						render(width: number) {
 							const intent = !skill ? aiIntent("tool", `${label(toolName)}: ${String(args?.command ?? args?.code ?? raw)}`, ctx.invalidate) : undefined;
-							// Once the call is done (or has run 1s) and its summary is in, the "✓ bash 201ms ·" part hides (it shows when expanded).
-							const h = intent && (!ctx.isPartial || Date.now() - st.__collapseT0 >= SUMMARY_AFTER_MS) ? `${theme.fg("dim", "▸")} ` : head;
+							// Once the call is done and its summary is in, the "✓ bash 201ms ·" part hides (it shows when expanded).
+							const h = intent && !ctx.isPartial ? `${theme.fg("dim", "▸")} ` : head;
 							const text = cut(intent ?? raw, width - 2 - visibleWidth(h));
 							return ["  " + h + (intent ? styled(text, (t) => theme.fg("dim", t), CAPS_ON_TOOL) : theme.fg("dim", text))];
 						},
