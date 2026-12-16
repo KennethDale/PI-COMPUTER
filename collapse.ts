@@ -58,11 +58,11 @@ function skillOf(toolName: string, args: any): string | undefined {
 const CAPS_ON = "\x1b[1;38;5;178m"; // thinking rows: bold deep yellow
 const CAPS_ON_TOOL = "\x1b[1;38;5;37m"; // tool rows: bold teal
 const CAPS_OFF = "\x1b[22;39m";
-function styled(t: string, base: (s: string) => string, on = CAPS_ON): string {
+function styled(t: string, base: (s: string) => string, on = CAPS_ON, dropDot = false): string {
 	const m = t.match(/^((?:[A-Z][A-Z0-9'&,!?.:-]*(?=\s|$)\s*)+)/);
 	if (!m || m[1].trim().length < 3) return base(t);
-	const caps = m[1].trimEnd();
-	const trail = m[1].slice(caps.length);
+	const caps = dropDot ? m[1].trimEnd().replace(/\.$/, "") : m[1].trimEnd();
+	const trail = m[1].slice(m[1].trimEnd().length);
 	const rest = t.slice(m[1].length);
 	return on + caps + CAPS_OFF + trail + (rest ? base(rest) : "");
 }
@@ -410,10 +410,10 @@ export default function (pi: ExtensionAPI) {
 					return {
 						render(width: number) {
 							const intent = !skill ? aiIntent("tool", `${label(toolName)}: ${String(args?.command ?? args?.code ?? raw)}`, ctx.invalidate) : undefined;
-							// Once the call is done and its summary is in, the "✓ bash 201ms ·" part hides (it shows when expanded).
-							const h = intent && !ctx.isPartial ? `${theme.fg("dim", "▸")} ` : head;
+							// Once the call is done and its summary is in, the "✓" and time hide, the tool name stays (it shows when expanded).
+							const h = intent && !ctx.isPartial ? `${theme.fg("dim", "▸")} ${theme.fg("toolTitle", label(toolName))} ` : head;
 							const text = cut(intent ?? raw, width - 2 - visibleWidth(h));
-							return ["  " + h + (intent ? styled(text, (t) => theme.fg("dim", t), CAPS_ON_TOOL) : theme.fg("dim", text))];
+							return ["  " + h + (intent ? styled(text, (t) => theme.fg("dim", t), CAPS_ON_TOOL, true) : theme.fg("dim", text))];
 						},
 						invalidate() {},
 					};
