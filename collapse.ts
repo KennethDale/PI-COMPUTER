@@ -122,6 +122,13 @@ function thinkingGist(text: string): string {
 	return g;
 }
 
+/** guard.ts blocks come back as "Guard: <reason>. <advice to the agent>": keep the reason, drop the advice. */
+function guardSummary(text: string): string | undefined {
+	const m = oneLine(text).match(/^Guard: (.+?)(?:\.\s+(?:Ask the user|Don't work around|Don't retry)\b.*)?$/);
+	if (!m) return undefined;
+	return m[1].replace(/\s*\(no UI to confirm\)$/, "").replace(/: declined by user$/, " (declined by you)").slice(0, 160);
+}
+
 const resultText = (result: any): string =>
 	(result?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
 
@@ -427,7 +434,10 @@ export default function (pi: ExtensionAPI) {
 			renderResult(result: any, options: any, theme: any, ctx: any) {
 				if (hide(ctx)) {
 					if (ctx.isError && !ctx.isPartial) {
-						const msg = oneLine(resultText(result)).slice(0, 160);
+						const raw = resultText(result);
+						const guard = guardSummary(raw);
+						if (guard) return new Text(theme.fg("error", `  ↳ `) + styled("GUARD BLOCKED. ", (t) => theme.fg("error", t), "\x1b[1;38;5;196m") + theme.fg("error", guard), 1, 0);
+						const msg = oneLine(raw).slice(0, 160);
 						return new Text(theme.fg("error", `  ↳ ${msg || "failed"}`), 1, 0);
 					}
 					return new Container();
