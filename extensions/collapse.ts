@@ -58,6 +58,19 @@ function skillOf(toolName: string, args: any): string | undefined {
 const CAPS_ON = "\x1b[1;38;5;178m"; // thinking rows: bold deep yellow
 const CAPS_ON_TOOL = "\x1b[1;38;5;37m"; // tool rows: bold teal
 const CAPS_OFF = "\x1b[22;39m";
+const GUARD_CAPS = "\x1b[1;38;5;202m"; // guard rows: bold red-orange stock phrase
+const GUARD_TEXT = (t: string) => `\x1b[38;5;208m${t}\x1b[39m`; // then orange
+/** When the guard's reviewer gave no phrase (off, failed): a stand-in, the same one for the same call. */
+const GUARD_GLIBS: Record<string, string[]> = {
+	asked: ["CAPTAIN'S AUTHORISATION REQUIRED.", "AWAITING COMMAND CODES.", "BRIDGE CONFIRMATION NEEDED.", "CLEARANCE REQUESTED."],
+	reviewed: ["CLEARANCE GRANTED.", "SHIELDS HOLDING.", "PERIMETER SECURE.", "ACCESS AUTHORISED."],
+	blocked: ["ACCESS DENIED.", "SHIELDS UP.", "INTRUDER REPELLED.", "RED ALERT."],
+};
+const guardGlib = (kind: string, id: string, glib?: string) => {
+	if (glib && /^[A-Z][A-Z0-9' ,!?.:-]*$/.test(glib)) return /[.!?]$/.test(glib) ? glib : `${glib}.`;
+	const l = GUARD_GLIBS[kind] ?? GUARD_GLIBS.asked;
+	return l[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % l.length];
+};
 function styled(t: string, base: (s: string) => string, on = CAPS_ON, dropDot = false): string {
 	const m = t.match(/^((?:[A-Z][A-Z0-9'&,!?.:-]*(?=\s|$)\s*)+)/);
 	if (!m || m[1].trim().length < 3) return base(t);
@@ -388,10 +401,10 @@ export default function (pi: ExtensionAPI) {
 
 	// guard.ts emits this when a flagged call went ahead: the user allowed it, or its reviewer cleared it
 	// (blocks show up as the error result). what/why are its one-line summary.
-	const guardAsked = new Map<string, { what: string; why: string; decision: string }>();
+	const guardAsked = new Map<string, { what: string; why: string; glib: string; decision: string }>();
 	pi.events.on("guard:decision", (d: any) => {
 		if (!d?.toolCallId) return;
-		guardAsked.set(d.toolCallId, { what: String(d.what ?? ""), why: String(d.why ?? ""), decision: String(d.decision ?? "") });
+		guardAsked.set(d.toolCallId, { what: String(d.what ?? ""), why: String(d.why ?? ""), glib: String(d.glib ?? ""), decision: String(d.decision ?? "") });
 		if (guardAsked.size > 200) guardAsked.delete(guardAsked.keys().next().value!);
 	});
 
@@ -445,7 +458,10 @@ export default function (pi: ExtensionAPI) {
 					if (ctx.isError && !ctx.isPartial) {
 						const raw = resultText(result);
 						const guard = guardSummary(raw);
-						if (guard) return new Text(theme.fg("error", `  ↳ `) + styled("GUARD BLOCKED. ", (t) => theme.fg("error", t), "\x1b[1;38;5;196m") + theme.fg("error", guard), 1, 0);
+						if (guard) {
+							const g = guardAsked.get(ctx.toolCallId), red = (t: string) => theme.fg("error", t);
+							return new Text(red("  ↳ ") + styled(`${guardGlib("blocked", ctx.toolCallId, g?.glib)} `, red, "\x1b[1;38;5;196m") + red(`GUARD BLOCKED: ${guard}`), 1, 0);
+						}
 						const msg = oneLine(raw).slice(0, 160);
 						return new Text(theme.fg("error", `  ↳ ${msg || "failed"}`), 1, 0);
 					}
@@ -454,9 +470,12 @@ export default function (pi: ExtensionAPI) {
 						const what = oneLine(asked.what).replace(/\.$/, "").slice(0, 120), why = oneLine(asked.why).replace(/\.$/, "").slice(0, 120);
 						const text = why ? `${what} · ${why}` : what;
 						// Cleared by the guard's reviewer: quiet, but visible.
-						if (asked.decision === "reviewed") return new Text(theme.fg("dim", `  ↳ guard OK'd: ${text}`), 1, 0);
+						if (asked.decision === "reviewed") {
+							const dim = (t: string) => theme.fg("dim", t);
+							return new Text(dim("  ↳ ") + styled(`${guardGlib("reviewed", ctx.toolCallId, asked.glib)} `, dim, "\x1b[2;38;5;208m") + dim(`guard cleared: ${text}`), 1, 0);
+						}
 						const how = asked.decision === "allowed-session" ? "you allowed it for the session" : "you allowed it once";
-						return new Text(theme.fg("warning", `  ↳ `) + styled("GUARD ASKED ", (t) => theme.fg("warning", t), "\x1b[1;38;5;214m") + theme.fg("warning", `${text} · ${how}`), 1, 0);
+						return new Text(GUARD_TEXT("  ↳ ") + styled(`${guardGlib("asked", ctx.toolCallId, asked.glib)} `, GUARD_TEXT, GUARD_CAPS) + GUARD_TEXT(`${text} · ${how}`), 1, 0);
 					}
 					return new Container();
 				}
