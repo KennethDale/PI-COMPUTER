@@ -296,6 +296,24 @@ export default function (pi: ExtensionAPI) {
 	const isTool = (c: any): boolean => c instanceof ToolExecutionComponent;
 	const isAsst = (c: any): boolean => c instanceof AssistantMessageComponent;
 	const hasText = (c: any) => (c.lastMessage?.content ?? []).some((b: any) => b.type === "text" && b.text?.trim());
+	const hasCalls = (c: any) => (c.lastMessage?.content ?? []).some((b: any) => b.type === "toolCall");
+
+	/** A failed attempt (mid-turn retry, rate limit…) is one dim row, not a red block; identical ones in a row
+	 *  collapse to nothing (pi retries the same request). The router says what it is doing about it. */
+	const errorRows = new WeakMap<any, any>();
+	const errorGist = (c: any) => oneLine(String(c.lastMessage?.errorMessage ?? "request failed")).slice(0, 110);
+	const errorRow = (c: any) => {
+		let w = errorRows.get(c);
+		if (!w) {
+			const line = () => {
+				const th = lastTheme;
+				return "  " + (th ? th.fg("dim", `↳ ${errorGist(c)}`) : `↳ ${errorGist(c)}`);
+			};
+			w = { c, render: () => [line()], invalidate() {} };
+			errorRows.set(c, w);
+		}
+		return w;
+	};
 
 	/** Assistant messages with thinking: pi hides each thinking run behind its "hidden thinking" label; the label is an
 	 *  invisible marker here, and each marker line becomes one row in the tool-row format (▸ think GLIB. summary),
@@ -507,11 +525,19 @@ export default function (pi: ExtensionAPI) {
 			return children;
 		}
 		const out: any[] = [];
+		let lastErr = "";
 		for (const c of children) {
 			if (FOLD_THINKING && isAsst(c) && hasThinking(c)) {
 				out.push(asstRow(c));
 				continue;
 			}
+			if (G.__collapseOn && isAsst(c) && !hasText(c) && !hasThinking(c) && (c.lastMessage?.stopReason === "error" || (c.lastMessage?.stopReason === "aborted" && !hasCalls(c)))) {
+				const gist = errorGist(c);
+				out.push(gist === lastErr ? { render: () => [] as string[], invalidate() {} } : errorRow(c));
+				lastErr = gist;
+				continue;
+			}
+			lastErr = "";
 			out.push(isTool(c) ? toolRow(c) : c);
 		}
 		return out;
