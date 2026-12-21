@@ -5,9 +5,10 @@
  * calls after it are its result:  ▸ Thinking... planning the redeploy of the app container
  * A cheap model writes those intents; until one arrives the block's title or
  * first sentence shows. Rows sit tight together — no blank lines between them —
- * and what each label cost goes to the ledger behind /quota. Click a row to
- * open or close just that one; ctrl+o
- * opens or closes them all. Failed calls add one red line with the error.
+ * and what each label cost goes to the ledger behind /quota. Click a folded tool
+ * row to open it in a window (its row on top, then the full call and output; esc
+ * or the ✕ closes it; arrows, page keys or the wheel scroll); ctrl+o
+ * opens or closes them all in place. Failed calls add one red line with the error.
  * `/collapse [on|off]` switches the behaviour.
  */
 import { AssistantMessageComponent, type ExtensionAPI, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
@@ -15,7 +16,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Box, Container, Text, visibleWidth } from "@earendil-works/pi-tui";
+import { Box, Container, matchesKey, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 /** false = thinking streams in pi's own block (hideThinkingBlock: false) instead of a one-line intent row. */
 const FOLD_THINKING = true;
@@ -334,6 +335,70 @@ export default function (pi: ExtensionAPI) {
 		return w;
 	};
 
+	/** The window a clicked tool row opens in: its folded row on top (the same line as in the chat), then the
+	 *  call and output as pi shows them expanded. esc, q or a click on ✕ closes; arrows, page keys, home/end and
+	 *  the wheel scroll. The body is taken from the tool component once per width (and again while it runs). */
+	let modalOpen = false;
+	const openModal = (c: any): boolean => {
+		const ui = lastCtx?.ui;
+		if (modalOpen || typeof ui?.custom !== "function") return false;
+		modalOpen = true;
+		const snap = (w: number) => {
+			const strip = (ls: readonly string[]) => { const a = [...ls]; while (a.length && !visibleWidth(a[0]).valueOf()) a.shift(); while (a.length && !visibleWidth(a[a.length - 1])) a.pop(); return a; };
+			const head = strip(c.render(w)).map((l: string) => l.replace(/^ {2}/, ""));
+			c.setExpanded(true);
+			let body: string[];
+			try { body = strip(c.render(w)); } finally { c.setExpanded(false); }
+			c.render(w);
+			return { head, body };
+		};
+		void ui.custom((tui: any, theme: any, _kb: any, done: (v?: unknown) => void) => {
+			let top = 0, cacheW = -1, cache = { head: [] as string[], body: [] as string[] }, lastH = 10, at = 0;
+			const close = () => { modalOpen = false; done(); };
+			const b = (t: string) => theme.fg("borderAccent", t);
+			const page = () => Math.max(1, lastH - 1);
+			const scroll = (n: number) => { top = Math.max(0, Math.min(top + n, Math.max(0, cache.body.length - lastH))); tui.requestRender(); };
+			return {
+				render(width: number): string[] {
+					const inner = Math.max(10, width - 4);
+					if (inner !== cacheW || (c.isPartial && Date.now() - at > 500)) { cache = snap(inner); cacheW = inner; at = Date.now(); }
+					const rows = tui.terminal?.rows ?? 40, chrome = 4 + cache.head.length;
+					lastH = Math.max(3, Math.min(cache.body.length, Math.floor(rows * 0.9) - chrome));
+					top = Math.min(top, Math.max(0, cache.body.length - lastH));
+					const pad = (l: string, w: number) => { const t = truncateToWidth(l, w); return t + " ".repeat(Math.max(0, w - visibleWidth(t))); };
+					const line = (l: string) => b("│ ") + pad(l, inner) + b(" │");
+					const out = [b(`╭${"─".repeat(width - 2)}╮`)];
+					cache.head.forEach((h, i) => out.push(i ? line(h) : b("│ ") + pad(h, inner - 2) + theme.fg("error", " ✕") + b(" │")));
+					out.push(b(`├${"─".repeat(width - 2)}┤`));
+					for (let i = 0; i < lastH; i++) out.push(line(cache.body[top + i] ?? ""));
+					const more = cache.body.length > lastH ? ` ${top + 1}-${top + lastH} of ${cache.body.length} · ↑↓ pgup pgdn ·` : "";
+					const hint = ` esc close ·${more} `.replace(/ ·\s*$/, " ");
+					out.push(b("╰") + theme.fg("dim", truncateToWidth(hint, width - 4)) + b("─".repeat(Math.max(0, width - 2 - visibleWidth(truncateToWidth(hint, width - 4))))) + b("╯"));
+					return out;
+				},
+				handleInput(data: string) {
+					if (matchesKey(data, "escape") || data === "q") return close();
+					if (matchesKey(data, "up")) scroll(-1);
+					else if (matchesKey(data, "down")) scroll(1);
+					else if (matchesKey(data, "pageUp")) scroll(-page());
+					else if (matchesKey(data, "pageDown") || data === " ") scroll(page());
+					else if (matchesKey(data, "home")) scroll(-1e9);
+					else if (matchesKey(data, "end")) scroll(1e9);
+				},
+				handleMouse(event: any) {
+					if (event.type === "wheel") { scroll(event.wheelDelta ?? 0); return { handled: true }; }
+					// ✕: the last few columns of the row line (line 1)
+					if (event.type === "click" && event.button === "left" && event.y === 1 && event.x >= event.width - 5) { close(); return { handled: true }; }
+					return { handled: true, render: false };
+				},
+				invalidate() { cacheW = -1; },
+			};
+		}, { overlay: true, overlayOptions: { width: "92%", maxHeight: "92%", anchor: "center" } })
+			.catch(() => {})
+			.finally(() => { modalOpen = false; });
+		return true;
+	};
+
 	/** A tool row without pi's leading blank line while it is folded; clicks shift with it. */
 	const toolRows = new WeakMap<any, any>();
 	const toolRow = (c: any) => {
@@ -348,6 +413,8 @@ export default function (pi: ExtensionAPI) {
 					return this.trimmed ? lines.slice(1) : lines;
 				},
 				handleMouse(event: any) {
+					// A click on a folded row opens it in a window instead of unfolding it in place.
+					if (event.type === "click" && event.button === "left" && G.__collapseOn && collapsed && !this.c.expanded && openModal(this.c)) return { handled: true };
 					return this.c.handleMouse?.(this.trimmed ? { ...event, y: event.y + 1, height: event.height + 1 } : event);
 				},
 				invalidate() {
