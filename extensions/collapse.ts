@@ -145,7 +145,26 @@ function thinkingGist(text: string): string {
 	const title = lines[0].match(/^\*\*(.+?)\*\*$/);
 	let g = title ? title[1] : lines[0].split(/(?<=[.!?:])\s/)[0];
 	g = g.replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
-	return g;
+	return terse(g);
+}
+
+/** Shortened conversational style for the raw stand-in: "I'm confirming the build" -> "Confirming the build",
+ *  "Let me check the logs" -> "Checking the logs", "Okay, so the user wants X" -> "User wants X". */
+function terse(g: string): string {
+	let t = g.replace(/^((okay|ok|alright|so|now|hmm+|right|good|great|well|first|next|then)\b[,.:!]?\s+)+/i, "");
+	const toIng = /^(let me|let's|i need to|i'll need to|i should|i must|i want to|i'll|i will|i'm going to|i am going to|i have to|we need to|we should|i can|i could)\s+(?:now\s+|also\s+|just\s+|first\s+)*([a-z]+)\b/i.exec(t);
+	if (toIng) t = ing(toIng[2]) + t.slice(toIng[0].length);
+	else t = t.replace(/^(i'm|i am|i've|i have|we're|we are|i was|i)\s+(?:now\s+|also\s+|just\s+|still\s+)*/i, "");
+	t = t.replace(/^the user\b/i, "User").replace(/^(it|this|that) (is|seems|looks)\s+/i, "");
+	return t ? t[0].toUpperCase() + t.slice(1) : g;
+}
+function ing(v: string): string {
+	const w = v.toLowerCase();
+	if (w.endsWith("ing")) return w;
+	if (/^(run|set|get|put|stop|plan|cut|dig|hit|map|ship|skip|swap|tap|grab)$/.test(w)) return w + w.slice(-1) + "ing";
+	if (/ie$/.test(w)) return w.slice(0, -2) + "ying";
+	if (/[^aeiou]e$/.test(w) && !/(ee|ye|oe)$/.test(w)) return w.slice(0, -1) + "ing";
+	return w + "ing";
 }
 
 /** guard.ts blocks come back as "Guard: <reason>. <advice to the agent>": keep the reason, drop the advice. */
@@ -215,6 +234,8 @@ export default function (pi: ExtensionAPI) {
 					).result();
 					const out = (msg.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join(" ");
 					const label = oneLine(job.kind === "think" ? out : (out.split("\n").find((l: string) => l.trim()) ?? "")).replace(/^["'`]+|["'`.]+$/g, "").slice(0, job.kind === "think" ? 90 : 70);
+					// A reply about the request ("Your message got cut off... could you send...") is not a label.
+					if (/\?$|^(your message|could you|please|sorry|i can't|i cannot)\b/i.test(label)) throw new Error(`not a label: ${label.slice(0, 60)}`);
 					if (!label || msg.stopReason === "error") throw new Error(`empty (${msg.stopReason ?? "no text"}${msg.errorMessage ? `: ${msg.errorMessage}` : ""})`);
 					labelCache.set(job.key, label);
 					// What the label cost: pi's own session stats (footer, /session) plus the
@@ -246,7 +267,8 @@ export default function (pi: ExtensionAPI) {
 					try {
 						writeFileSync(join(homedir(), ".pi/agent/collapse-labels.err.log"), `${new Date().toISOString()} ${job.kind} ${String((err as any)?.message ?? err)}\n`);
 					} catch {}
-					if (++aiFails >= 5) aiOn = false; // provider trouble: stop asking until /collapse ai on
+					// A stale ctx after /reload or a session switch is not provider trouble.
+					if (!/ctx is stale/.test(String((err as any)?.message ?? err)) && ++aiFails >= 5) aiOn = false; // provider trouble: stop asking until /collapse ai on
 				} finally {
 					pending.delete(job.key);
 					running--;
