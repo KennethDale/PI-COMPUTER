@@ -386,11 +386,12 @@ export default function (pi: ExtensionAPI) {
 		return box;
 	};
 
-	// guard.ts emits this when it asked and the user allowed the call (blocks show up as the error result).
-	const guardAsked = new Map<string, { what: string; decision: string }>();
+	// guard.ts emits this when a flagged call went ahead: the user allowed it, or its reviewer cleared it
+	// (blocks show up as the error result). what/why are its one-line summary.
+	const guardAsked = new Map<string, { what: string; why: string; decision: string }>();
 	pi.events.on("guard:decision", (d: any) => {
 		if (!d?.toolCallId) return;
-		guardAsked.set(d.toolCallId, { what: String(d.what ?? ""), decision: String(d.decision ?? "") });
+		guardAsked.set(d.toolCallId, { what: String(d.what ?? ""), why: String(d.why ?? ""), decision: String(d.decision ?? "") });
 		if (guardAsked.size > 200) guardAsked.delete(guardAsked.keys().next().value!);
 	});
 
@@ -450,9 +451,12 @@ export default function (pi: ExtensionAPI) {
 					}
 					const asked = guardAsked.get(ctx.toolCallId);
 					if (asked) {
-						const how = asked.decision === "allowed-session" ? "allowed for the session" : "allowed once";
-						const what = oneLine(asked.what).replace(/\.$/, "").slice(0, 160);
-						return new Text(theme.fg("warning", `  ↳ `) + styled("GUARD ASKED. ", (t) => theme.fg("warning", t), "\x1b[1;38;5;214m") + theme.fg("warning", `${what} (${how})`), 1, 0);
+						const what = oneLine(asked.what).replace(/\.$/, "").slice(0, 120), why = oneLine(asked.why).replace(/\.$/, "").slice(0, 120);
+						const text = why ? `${what} · ${why}` : what;
+						// Cleared by the guard's reviewer: quiet, but visible.
+						if (asked.decision === "reviewed") return new Text(theme.fg("dim", `  ↳ guard OK'd: ${text}`), 1, 0);
+						const how = asked.decision === "allowed-session" ? "you allowed it for the session" : "you allowed it once";
+						return new Text(theme.fg("warning", `  ↳ `) + styled("GUARD ASKED ", (t) => theme.fg("warning", t), "\x1b[1;38;5;214m") + theme.fg("warning", `${text} · ${how}`), 1, 0);
 					}
 					return new Container();
 				}
