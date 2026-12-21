@@ -444,7 +444,7 @@ export default function (pi: ExtensionAPI) {
 					out.push(b(`├${"─".repeat(width - 2)}┤`));
 					for (let i = 0; i < lastH; i++) out.push(line(cache.body[top + i] ?? ""));
 					const more = cache.body.length > lastH ? ` ${top + 1}-${top + lastH} of ${cache.body.length} · ↑↓ pgup pgdn ·` : "";
-					const hint = ` esc close ·${more} `.replace(/ ·\s*$/, " ");
+					const hint = more ? `${more.replace(/ ·$/, "")} ` : "";
 					out.push(b("╰") + theme.fg("dim", truncateToWidth(hint, width - 4)) + b("─".repeat(Math.max(0, width - 2 - visibleWidth(truncateToWidth(hint, width - 4))))) + b("╯"));
 					return out;
 				},
