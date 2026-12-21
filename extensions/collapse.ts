@@ -11,12 +11,12 @@
  * opens or closes them all in place. Failed calls add one red line with the error.
  * `/collapse [on|off]` switches the behaviour.
  */
-import { AssistantMessageComponent, type ExtensionAPI, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import { AssistantMessageComponent, type ExtensionAPI, getMarkdownTheme, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Box, Container, matchesKey, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { Box, Container, Markdown, matchesKey, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 /** false = thinking streams in pi's own block (hideThinkingBlock: false) instead of a one-line intent row. */
 const FOLD_THINKING = true;
@@ -57,7 +57,20 @@ function skillOf(toolName: string, args: any): string | undefined {
 
 /** A leading all-caps stock phrase ("ALERT. ALERT.", "SCANNING.") and the rest of the line. */
 const CAPS_ON = "\x1b[1;38;5;178m"; // thinking rows: bold deep yellow
-const CAPS_ON_TOOL = "\x1b[1;38;5;37m"; // tool rows: bold teal
+const CAPS_ON_TOOL = "\x1b[1;38;5;37m"; // other tool rows and skills: bold teal
+/** The caps phrase on a tool row is coloured by kind of tool. */
+const capsFor = (name: string, skill: boolean): string => {
+	const c = skill ? 37
+		: name === "bash" ? 33 // blue
+		: /^(read|edit|write|grep|find|ls)$/.test(name) ? 71 // green: files
+		: /^web_/.test(name) ? 44 // cyan: the web
+		: name.startsWith("mcp__") ? 170 // magenta: MCP servers
+		: name === "codemode" ? 141 // violet
+		: name === "subagent" ? 211 // pink
+		: 37;
+	return `\x1b[1;38;5;${c}m`;
+};
+const GUARD_ROW_CAPS = "\x1b[1;38;5;208m", GUARD_ROW_BLOCKED = "\x1b[1;38;5;196m"; // rows the guard asked about / blocked
 const CAPS_OFF = "\x1b[22;39m";
 const GUARD_CAPS = "\x1b[1;38;5;202m"; // guard rows: bold red-orange stock phrase
 const GUARD_TEXT = (t: string) => `\x1b[38;5;208m${t}\x1b[39m`; // then orange
@@ -201,7 +214,7 @@ export default function (pi: ExtensionAPI) {
 						},
 					).result();
 					const out = (msg.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join(" ");
-					const label = oneLine(out.split("\n").find((l: string) => l.trim()) ?? "").replace(/^["'`]+|["'`.]+$/g, "").slice(0, job.kind === "think" ? 90 : 70);
+					const label = oneLine(job.kind === "think" ? out : (out.split("\n").find((l: string) => l.trim()) ?? "")).replace(/^["'`]+|["'`.]+$/g, "").slice(0, job.kind === "think" ? 90 : 70);
 					if (!label || msg.stopReason === "error") throw new Error(`empty (${msg.stopReason ?? "no text"}${msg.errorMessage ? `: ${msg.errorMessage}` : ""})`);
 					labelCache.set(job.key, label);
 					// What the label cost: pi's own session stats (footer, /session) plus the
@@ -264,8 +277,8 @@ export default function (pi: ExtensionAPI) {
 
 	/** Assistant messages with thinking: pi hides each thinking run behind its "hidden thinking" label; the label is an
 	 *  invisible marker here, and each marker line becomes one row in the tool-row format (▸ think GLIB. summary),
-	 *  so a mixed message reads: rows, text, rows. Clicking a row is pi's own click: it shows that run in full
-	 *  (and clicking the full text folds it back). Thinking-only messages lose pi's leading blank line, like tool rows. */
+	 *  so a mixed message reads: rows, text, rows. Clicking a row opens that run in full in the window (openThinking).
+	 *  Thinking-only messages lose pi's leading blank line, like tool rows. */
 	const MARK = "\u2063\u2063think\u2063\u2063";
 	const hasThinking = (c: any) => (c.lastMessage?.content ?? []).some((b: any) => b.type === "thinking" && b.thinking?.trim());
 	/** pi's thinking runs: consecutive thinking blocks, blank ones dropped, empty runs not counted. */
@@ -285,11 +298,12 @@ export default function (pi: ExtensionAPI) {
 		const done = c.lastMessage?.stopReason != null;
 		// While it streams the first sentence shows live; once done the AI label replaces it.
 		const intent = done ? aiIntent("think", text, () => { c.invalidate?.(); lastInvalidate?.(); }) : undefined;
-		const h = `${fg("dim", "▸")} ${fg("toolTitle", "think")} `;
+		const h = `${fg("dim", "▸")} `;
 		// A label that is only the capitalised aside gets the block's own gist after it.
-		const label = intent && !/[a-z]{3}/.test(intent) ? `${intent.replace(/\.?$/, ".")} ${thinkingGist(text)}` : intent;
+		// (its first dozen words: the first sentence can be as short as "The user asks:").
+		const label = intent && !/[a-z]{3}/.test(intent) ? `${intent.replace(/\.?$/, ".")} ${oneLine(text).split(" ").slice(0, 12).join(" ")}` : intent;
 		const t = cut(label ?? thinkingGist(text), width - 2 - visibleWidth(h));
-		return "  " + h + (intent ? styled(t, (x) => fg("dim", x), CAPS_ON_TOOL, true) : fg("dim", t));
+		return "  " + h + (intent ? styled(t, (x) => fg("dim", x), CAPS_ON, true) : fg("dim", t));
 	};
 	const asstRows = new WeakMap<any, any>();
 	const asstRow = (c: any) => {
@@ -307,12 +321,23 @@ export default function (pi: ExtensionAPI) {
 					const runs = thinkingRuns(c.lastMessage), ov: Map<number, boolean> | undefined = c.thinkingVisibilityOverrides;
 					const folded = runs.map((_, i) => i).filter((i) => ov?.get(i) ?? true);
 					let k = 0;
-					const out = (c.render(width) as string[]).map((l) => (l.includes(MARK) ? thinkLine(c, runs[folded[k++]] ?? "", width) : l));
+					const rows = new Map<number, number>(); // line -> thinking run
+					const out = (c.render(width) as string[]).map((l, y) => {
+						if (!l.includes(MARK)) return l;
+						const run = folded[k++] ?? 0;
+						rows.set(y, run);
+						return thinkLine(c, runs[run] ?? "", width);
+					});
 					this.trimmed = !hasText(c) && out.length > 0 && visibleWidth(out[0]) === 0;
+					this.rows = rows;
 					return this.trimmed ? out.slice(1) : out;
 				},
 				handleMouse(event: any) {
-					return c.handleMouse?.(this.trimmed ? { ...event, y: event.y + 1, height: event.height + 1 } : event);
+					const ev = this.trimmed ? { ...event, y: event.y + 1, height: event.height + 1 } : event;
+					const run = this.rows?.get(ev.y);
+					// A click on a thinking row opens it in the window, like a tool row.
+					if (run != null && event.type === "click" && event.button === "left" && openThinking(c, run)) return { handled: true };
+					return c.handleMouse?.(ev);
 				},
 				invalidate() {
 					c.invalidate?.();
@@ -323,23 +348,33 @@ export default function (pi: ExtensionAPI) {
 		return w;
 	};
 
-	/** The window a clicked tool row opens in: its folded row on top (the same line as in the chat), then the
-	 *  call and output as pi shows them expanded. esc, q, a click on ✕ or a click outside it closes; arrows, page keys, home/end and
+	/** The window a clicked row opens in (tool or thinking): the row on top (the same line as in the chat), then the
+	 *  full call and output, or the full thinking. esc, q, a click on ✕ or a click outside it closes; arrows, page keys, home/end and
 	 *  the wheel scroll. The body is taken from the tool component once per width (and again while it runs). */
 	let modalOpen = false;
-	const openModal = (c: any): boolean => {
-		const ui = lastCtx?.ui;
-		if (modalOpen || typeof ui?.custom !== "function") return false;
-		modalOpen = true;
-		const snap = (w: number) => {
-			const strip = (ls: readonly string[]) => { const a = [...ls]; while (a.length && !visibleWidth(a[0]).valueOf()) a.shift(); while (a.length && !visibleWidth(a[a.length - 1])) a.pop(); return a; };
+	const strip = (ls: readonly string[]) => { const a = [...ls]; while (a.length && !visibleWidth(a[0])) a.shift(); while (a.length && !visibleWidth(a[a.length - 1])) a.pop(); return a; };
+	/** A tool row: its folded lines on top, then the component rendered expanded. */
+	const openModal = (c: any): boolean =>
+		openWindow((w) => {
 			const head = strip(c.render(w)).map((l: string) => l.replace(/^ {2}/, ""));
 			c.setExpanded(true);
 			let body: string[];
 			try { body = strip(c.render(w)); } finally { c.setExpanded(false); }
 			c.render(w);
 			return { head, body };
-		};
+		}, () => !!c.isPartial);
+	/** A thinking row: the row on top, then that run of thinking in full (pi's thinking style). */
+	const openThinking = (c: any, run: number): boolean =>
+		openWindow((w) => {
+			const text = thinkingRuns(c.lastMessage)[run] ?? "";
+			const th = lastTheme;
+			const md = new Markdown(text, 0, 0, getMarkdownTheme(), { color: (t: string) => (th ? th.fg("thinkingText", t) : t), italic: true });
+			return { head: [thinkLine(c, text, w + 2).replace(/^ {2}/, "")], body: strip(md.render(w)) };
+		}, () => c.lastMessage?.stopReason == null);
+	const openWindow = (snap: (w: number) => { head: string[]; body: string[] }, live: () => boolean): boolean => {
+		const ui = lastCtx?.ui;
+		if (modalOpen || typeof ui?.custom !== "function") return false;
+		modalOpen = true;
 		void ui.custom((tui: any, theme: any, _kb: any, done: (v?: unknown) => void) => {
 			let top = 0, cacheW = -1, cache = { head: [] as string[], body: [] as string[] }, lastH = 10, at = 0;
 			// While open, the window owns the mouse: events outside it don't reach the chat (so a click on another
@@ -376,7 +411,7 @@ export default function (pi: ExtensionAPI) {
 			return {
 				render(width: number): string[] {
 					const inner = Math.max(10, width - 4);
-					if (inner !== cacheW || (c.isPartial && Date.now() - at > 500)) { cache = snap(inner); cacheW = inner; at = Date.now(); }
+					if (inner !== cacheW || (live() && Date.now() - at > 500)) { cache = snap(inner); cacheW = inner; at = Date.now(); }
 					const rows = tui.terminal?.rows ?? 40, chrome = 4 + cache.head.length;
 					lastH = Math.max(3, Math.min(cache.body.length, Math.floor(rows * 0.9) - chrome));
 					top = Math.min(top, Math.max(0, cache.body.length - lastH));
@@ -528,7 +563,9 @@ export default function (pi: ExtensionAPI) {
 							// Once the call is done and its summary is in, the "✓" and time hide, the tool name stays (it shows when expanded).
 							const h = intent && !ctx.isPartial ? `${theme.fg("dim", "▸")} ${theme.fg("toolTitle", label(toolName))} ` : head;
 							const text = cut(intent ?? raw, width - 2 - visibleWidth(h));
-							return ["  " + h + (intent ? styled(text, (t) => theme.fg("dim", t), CAPS_ON_TOOL, true) : theme.fg("dim", text))];
+							const g = guardAsked.get(ctx.toolCallId)?.decision;
+							const caps = g ? (/^(blocked|declined)$/.test(g) ? GUARD_ROW_BLOCKED : GUARD_ROW_CAPS) : capsFor(toolName, !!skill);
+							return ["  " + h + (intent ? styled(text, (t) => theme.fg("dim", t), caps, true) : theme.fg("dim", text))];
 						},
 						invalidate() {},
 					};
