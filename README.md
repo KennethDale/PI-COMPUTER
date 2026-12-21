@@ -8,6 +8,6 @@ A [pi](https://github.com/earendil-works/pi-coding-agent) extension that folds t
 
 ## Install
 
-Copy `collapse.ts` to `~/.pi/agent/extensions/` and run `/reload`.
+As a pi package: `pi install git:github.com/KennethDale/PI-COMPUTER`, or from a local clone: `pi install ~/projects/pi-computer` (edits load on `/reload`). The extension is `extensions/collapse.ts`.
 
 Labels come from the model set in `AI_MODEL` (default `opencode-go/deepseek-v4.1-flash`). Change it to a model you have. Prompts are `SYSTEM` (tools) and `THINK_SYSTEM` (thinking). Labels are cached in `~/.pi/agent/collapse-labels.json`.
