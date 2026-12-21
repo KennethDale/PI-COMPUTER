@@ -100,13 +100,12 @@ const SYSTEM =
 	"(improvise freely and vary it; humour or dramatic effect welcome; examples for flavour only: 'PROCESSING.', 'QUERY RECEIVED.', 'WARP CORE NOMINAL.'), then a plain 3 to 8 word statement of exactly what the call does, " +
 	"e.g. 'SCANNING. checking disk usage on nimbus' or 'restarting the plex container'. No quotes, no markdown.";
 const THINK_SYSTEM =
-	"You write one-line activity-log summaries of a coding agent's private reasoning. Format: a 2 to 3 word capitalised aside ending in a full stop, " +
-	"then the summary. It is dry and clever and fits what the agent is actually up to, with intellectual humour: wry, witty, a touch erudite " +
-	"(flavour only: 'SISYPHEAN TASK ENCOUNTERED.', 'OCCAM APPROVES.', 'HEISENBUG SUSPECTED.', 'PYRRHIC VICTORY.', 'GORDIAN KNOT.'). Make a fresh, apt one each time. " +
-	"The summary after it uses conversational deletion: drop subjects, articles and auxiliary verbs the way people " +
-	"talk or jot notes ('Confirming gh installed. Scanning file for secrets before publishing. Leaving cache out.'). " +
-	"Be specific and accurate: name the concrete things being decided, checked or planned, and end with the next step if the reasoning plans one. " +
-	"Never use 'I', 'you' or 'the agent'. Reply with ONLY the result: 8 to 35 words, no quotes, no markdown.";
+	"You write ultra-short activity-log labels for a coding agent's private reasoning, in the same shape as its tool-call labels: " +
+	"a 1 to 3 word capitalised aside ending in a full stop, dry and clever and apt to what is being worked out " +
+	"(flavour only, make a fresh one each time: 'OCCAM APPROVES.', 'HEISENBUG SUSPECTED.', 'GORDIAN KNOT.', 'PLAN FORMING.'), " +
+	"then a plain 4 to 10 word statement of exactly what is being decided, checked or planned, with conversational deletion " +
+	"(no subjects, articles or auxiliaries: 'choosing between overlay and inline expansion'). Name the concrete thing. " +
+	"Never use 'I', 'you' or 'the agent'. Reply with ONLY the label, no quotes, no markdown.";
 const KIND_HINT: Record<string, string> = {
 	think: "Label what the agent is working out or deciding, from its private reasoning:\n\n",
 	tool: "Label what this tool call is for, from its name and arguments:\n\n",
@@ -202,7 +201,7 @@ export default function (pi: ExtensionAPI) {
 						},
 					).result();
 					const out = (msg.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join(" ");
-					const label = oneLine(out.split("\n").find((l: string) => l.trim()) ?? "").replace(/^["'`]+|["'`.]+$/g, "").slice(0, job.kind === "think" ? 300 : 70);
+					const label = oneLine(out.split("\n").find((l: string) => l.trim()) ?? "").replace(/^["'`]+|["'`.]+$/g, "").slice(0, job.kind === "think" ? 90 : 70);
 					if (!label || msg.stopReason === "error") throw new Error(`empty (${msg.stopReason ?? "no text"}${msg.errorMessage ? `: ${msg.errorMessage}` : ""})`);
 					labelCache.set(job.key, label);
 					// What the label cost: pi's own session stats (footer, /session) plus the
@@ -248,7 +247,7 @@ export default function (pi: ExtensionAPI) {
 		const clean = text.trim().slice(0, 1200);
 		// Even short calls want an intent: "pwd" reads as "showing the working directory".
 		if (!aiOn || clean.length < 4) return undefined;
-		const key = createHash("sha1").update(kind + "\0plain6" + "\0" + clean).digest("hex").slice(0, 20);
+		const key = createHash("sha1").update(kind + (kind === "think" ? "\0short1" : "\0plain6") + "\0" + clean).digest("hex").slice(0, 20);
 		const hit = labelCache.get(key);
 		if (hit) return hit;
 		if (!pending.has(key) && queue.length < 60) {
@@ -263,74 +262,63 @@ export default function (pi: ExtensionAPI) {
 	const isAsst = (c: any): boolean => c instanceof AssistantMessageComponent;
 	const hasText = (c: any) => (c.lastMessage?.content ?? []).some((b: any) => b.type === "text" && b.text?.trim());
 
-	/** One line per "Thinking..." block: its intent (AI once it lands, else the live gist).
-	 *  Click it for pi's own fold of the full thinking; click the row's header again to fold it back. */
-	const rowCache = new WeakMap<any, any>();
-	const thinkingRow = (c: any) => {
-		let w = rowCache.get(c);
+	/** Assistant messages with thinking: pi hides each thinking run behind its "hidden thinking" label; the label is an
+	 *  invisible marker here, and each marker line becomes one row in the tool-row format (▸ think GLIB. summary),
+	 *  so a mixed message reads: rows, text, rows. Clicking a row is pi's own click: it shows that run in full
+	 *  (and clicking the full text folds it back). Thinking-only messages lose pi's leading blank line, like tool rows. */
+	const MARK = "\u2063\u2063think\u2063\u2063";
+	const hasThinking = (c: any) => (c.lastMessage?.content ?? []).some((b: any) => b.type === "thinking" && b.thinking?.trim());
+	/** pi's thinking runs: consecutive thinking blocks, blank ones dropped, empty runs not counted. */
+	const thinkingRuns = (msg: any): string[] => {
+		const runs: string[] = [], content = msg?.content ?? [];
+		for (let i = 0; i < content.length; i++) {
+			if (content[i].type !== "thinking") continue;
+			const parts: string[] = [];
+			for (; i < content.length && content[i].type === "thinking"; i++) if (content[i].thinking?.trim()) parts.push(content[i].thinking.trim());
+			i--;
+			if (parts.length) runs.push(parts.join("\n\n"));
+		}
+		return runs;
+	};
+	const thinkLine = (c: any, text: string, width: number): string => {
+		const th = lastTheme, fg = (col: string, t: string) => (th ? th.fg(col, t) : t);
+		const done = c.lastMessage?.stopReason != null;
+		// While it streams the first sentence shows live; once done the AI label replaces it.
+		const intent = done ? aiIntent("think", text, () => { c.invalidate?.(); lastInvalidate?.(); }) : undefined;
+		const h = `${fg("dim", "▸")} ${fg("toolTitle", "think")} `;
+		// A label that is only the capitalised aside gets the block's own gist after it.
+		const label = intent && !/[a-z]{3}/.test(intent) ? `${intent.replace(/\.?$/, ".")} ${thinkingGist(text)}` : intent;
+		const t = cut(label ?? thinkingGist(text), width - 2 - visibleWidth(h));
+		return "  " + h + (intent ? styled(t, (x) => fg("dim", x), CAPS_ON_TOOL, true) : fg("dim", t));
+	};
+	const asstRows = new WeakMap<any, any>();
+	const asstRow = (c: any) => {
+		let w = asstRows.get(c);
 		if (!w) {
 			w = {
 				c,
-				open: false,
 				trimmed: false,
-				head(width: number): string[] {
-					const msg = this.c.lastMessage;
-					const text: string = (msg?.content ?? []).filter((b: any) => b.type === "thinking").map((b: any) => b.thinking).join("\n");
-					const done = msg?.stopReason != null;
-					// While the block streams its first sentence shows live; once it is done the AI
-					// intent replaces it (and the row redraws when the intent arrives).
-					const gist = (done ? aiIntent("think", text, () => this.c.invalidate?.()) : undefined) ?? thinkingGist(text);
-					const th = lastTheme;
-					const fg = (col: string, t: string) => (th ? th.fg(col, t) : t);
-					const mark = ` ${fg("dim", this.open ? "▾" : "▸")}`;
-					// The whole row is the heading for the calls that follow it, so it shares the
-					// accent colour and stands out from the tool rows underneath. Wraps to 3 lines max.
-					const st = (t: string) => (th ? th.italic(fg("accent", t)) : t);
-					const sty = (t: string) => styled(t, st);
-					const indent = "   ";
-					const lead = visibleWidth(mark) + 1;
-					const wrapped: string[] = [];
-					let line = "";
-					for (const w of gist.split(" ").filter(Boolean)) {
-						const max = Math.max(10, width - 2 - (wrapped.length ? indent.length : lead));
-						const next = line ? line + " " + w : w;
-						if (!line || visibleWidth(next) <= max) line = next;
-						else {
-							wrapped.push(line);
-							line = w;
-						}
-					}
-					if (line) wrapped.push(line);
-					const shown = wrapped.slice(0, 3);
-					if (wrapped.length > 3) shown[2] = cut(shown[2] + " " + wrapped[3], width - 2 - indent.length);
-					const out = shown.map((l, n) => (n ? indent : mark + " ") + sty(l));
-					return out.length ? out : [mark];
-				},
 				render(width: number) {
-					// Tight rows: no blank line above the header (the chat wrapper drops pi's
-					// leading blank from the tool rows too).
-					if (!this.open) return this.head(width);
-					// The block's own fold sits under the row's header; its leading blank line is dropped.
-					const lines: string[] = this.c.render(width);
-					this.trimmed = lines.length > 0 && visibleWidth(lines[0]) === 0;
-					return [...this.head(width), ...(this.trimmed ? lines.slice(1) : lines)];
+					if (!c.__collapseMarked) {
+						c.__collapseMarked = true;
+						c.setHiddenThinkingLabel(MARK);
+						c.setHideThinkingBlock(true);
+					}
+					const runs = thinkingRuns(c.lastMessage), ov: Map<number, boolean> | undefined = c.thinkingVisibilityOverrides;
+					const folded = runs.map((_, i) => i).filter((i) => ov?.get(i) ?? true);
+					let k = 0;
+					const out = (c.render(width) as string[]).map((l) => (l.includes(MARK) ? thinkLine(c, runs[folded[k++]] ?? "", width) : l));
+					this.trimmed = !hasText(c) && out.length > 0 && visibleWidth(out[0]) === 0;
+					return this.trimmed ? out.slice(1) : out;
 				},
 				handleMouse(event: any) {
-					if (event.type === "click" && event.button === "left" && event.y === 0) {
-						this.open = !this.open;
-						return { handled: true };
-					}
-					if (!this.open) return undefined;
-					// Below the header: the block's own fold, in its own coordinates (which count
-					// the blank line dropped from it when trimmed).
-					const up = this.trimmed ? 0 : 1;
-					return this.c.handleMouse?.({ ...event, y: event.y - up, height: event.height - up });
+					return c.handleMouse?.(this.trimmed ? { ...event, y: event.y + 1, height: event.height + 1 } : event);
 				},
 				invalidate() {
-					this.c.invalidate?.();
+					c.invalidate?.();
 				},
 			};
-			rowCache.set(c, w);
+			asstRows.set(c, w);
 		}
 		return w;
 	};
@@ -429,11 +417,15 @@ export default function (pi: ExtensionAPI) {
 	/** The chat's children with every thinking-only message replaced by its intent row
 	 *  and every tool row stripped of its leading blank line. */
 	G.__collapseVirtual = (children: any[]): any[] => {
-		if (!G.__collapseOn) return children;
+		if (!G.__collapseOn) {
+			// Off: give messages back pi's own thinking display.
+			for (const c of children) if (c.__collapseMarked) { c.__collapseMarked = false; c.setHiddenThinkingLabel("Thinking..."); c.setHideThinkingBlock(false); }
+			return children;
+		}
 		const out: any[] = [];
 		for (const c of children) {
-			if (FOLD_THINKING && isAsst(c) && !hasText(c) && (c.lastMessage?.content ?? []).some((b: any) => b.type === "thinking" && b.thinking?.trim())) {
-				out.push(thinkingRow(c));
+			if (FOLD_THINKING && isAsst(c) && hasThinking(c)) {
+				out.push(asstRow(c));
 				continue;
 			}
 			out.push(isTool(c) ? toolRow(c) : c);
