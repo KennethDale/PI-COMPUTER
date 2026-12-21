@@ -386,6 +386,14 @@ export default function (pi: ExtensionAPI) {
 		return box;
 	};
 
+	// guard.ts emits this when it asked and the user allowed the call (blocks show up as the error result).
+	const guardAsked = new Map<string, { what: string; decision: string }>();
+	pi.events.on("guard:decision", (d: any) => {
+		if (!d?.toolCallId) return;
+		guardAsked.set(d.toolCallId, { what: String(d.what ?? ""), decision: String(d.decision ?? "") });
+		if (guardAsked.size > 200) guardAsked.delete(guardAsked.keys().next().value!);
+	});
+
 	pi.registerToolRenderer((toolName, next) => {
 		if (EXEMPT.has(toolName)) return next();
 		const base = next();
@@ -439,6 +447,12 @@ export default function (pi: ExtensionAPI) {
 						if (guard) return new Text(theme.fg("error", `  ↳ `) + styled("GUARD BLOCKED. ", (t) => theme.fg("error", t), "\x1b[1;38;5;196m") + theme.fg("error", guard), 1, 0);
 						const msg = oneLine(raw).slice(0, 160);
 						return new Text(theme.fg("error", `  ↳ ${msg || "failed"}`), 1, 0);
+					}
+					const asked = guardAsked.get(ctx.toolCallId);
+					if (asked) {
+						const how = asked.decision === "allowed-session" ? "allowed for the session" : "allowed once";
+						const what = oneLine(asked.what).replace(/\.$/, "").slice(0, 160);
+						return new Text(theme.fg("warning", `  ↳ `) + styled("GUARD ASKED. ", (t) => theme.fg("warning", t), "\x1b[1;38;5;214m") + theme.fg("warning", `${what} (${how})`), 1, 0);
 					}
 					return new Container();
 				}
