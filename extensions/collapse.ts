@@ -324,7 +324,7 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	/** The window a clicked tool row opens in: its folded row on top (the same line as in the chat), then the
-	 *  call and output as pi shows them expanded. esc, q or a click on ✕ closes; arrows, page keys, home/end and
+	 *  call and output as pi shows them expanded. esc, q, a click on ✕ or a click outside it closes; arrows, page keys, home/end and
 	 *  the wheel scroll. The body is taken from the tool component once per width (and again while it runs). */
 	let modalOpen = false;
 	const openModal = (c: any): boolean => {
@@ -342,7 +342,34 @@ export default function (pi: ExtensionAPI) {
 		};
 		void ui.custom((tui: any, theme: any, _kb: any, done: (v?: unknown) => void) => {
 			let top = 0, cacheW = -1, cache = { head: [] as string[], body: [] as string[] }, lastH = 10, at = 0;
-			const close = () => { modalOpen = false; done(); };
+			// While open, the window owns the mouse: events outside it don't reach the chat (so a click on another
+			// row doesn't unfold it), and a click outside closes the window. Restored on close.
+			const origDispatch = typeof tui.dispatchMouseToOverlay === "function" ? tui.dispatchMouseToOverlay : undefined;
+			let closed = false;
+			const close = () => {
+				if (closed) return;
+				closed = true;
+				if (origDispatch) tui.dispatchMouseToOverlay = origDispatch;
+				modalOpen = false;
+				done();
+			};
+			// pi needs a component behind every handled result (presses make it the target of the release and click).
+			const blocker = {
+				render: () => [] as string[],
+				invalidate() {},
+				handleMouse(e: any) {
+					if (e?.type === "click") close();
+					return { handled: true };
+				},
+			};
+			if (origDispatch)
+				tui.dispatchMouseToOverlay = function (this: any, ev: any) {
+					const r = origDispatch.call(this, ev);
+					if (r?.hit || ev?.type === "move") return r;
+					if (ev?.type === "click") close();
+					const target = { component: blocker, originX: 0, originY: 0, width: tui.terminal?.columns ?? 1, height: tui.terminal?.rows ?? 1 };
+					return { hit: true, result: { handled: true, target } };
+				};
 			const b = (t: string) => theme.fg("borderAccent", t);
 			const page = () => Math.max(1, lastH - 1);
 			const scroll = (n: number) => { top = Math.max(0, Math.min(top + n, Math.max(0, cache.body.length - lastH))); tui.requestRender(); };
