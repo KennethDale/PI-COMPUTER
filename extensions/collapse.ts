@@ -77,7 +77,7 @@ const skillRow = (text: string, dim: (t: string) => string) => {
 	const m = text.match(/^([\w.-]+:?)(.*)$/s);
 	return m ? SKILL_COLOR(m[1]) + dim(m[2]) : dim(text);
 };
-const SKILL_COLOR = (t: string) => `\x1b[1;38;5;30m${t}${CAPS_OFF}`; // skill rows: bold dark teal, the skill name
+const SKILL_COLOR = (t: string) => `\x1b[1;38;5;30m${t}${CAPS_OFF}`; // skill rows: bold dark teal, the "skill" label and the skill name
 const GUARD_CAPS = "\x1b[1;38;5;202m"; // guard rows: bold red-orange stock phrase
 const GUARD_TEXT = (t: string) => `\x1b[38;5;208m${t}\x1b[39m`; // then orange
 /** When the guard's reviewer gave no phrase (off, failed): a stand-in, the same one for the same call. */
@@ -628,7 +628,7 @@ export default function (pi: ExtensionAPI) {
 					const state = ctx.isPartial ? theme.fg("warning", "●") : ctx.isError ? theme.fg("error", "✗") : theme.fg("success", "✓");
 					const time = ctx.durationMs != null ? theme.fg("dim", ` ${fmtDur(ctx.durationMs)} ·`) : "";
 					const skill = skillOf(toolName, args);
-					const head = `${theme.fg("dim", "▸")} ${state} ${theme.fg("toolTitle", skill ? "skill" : label(toolName))}${time} `;
+					const head = `${theme.fg("dim", "▸")} ${state} ${skill ? SKILL_COLOR("skill") : theme.fg("toolTitle", label(toolName))}${time} `;
 					lastInvalidate = ctx.invalidate;
 					const raw = skill ?? argSummary(args);
 					// The AI intent when there is one; meanwhile (or for a short call) the plain gist.
