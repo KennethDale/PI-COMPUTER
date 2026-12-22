@@ -72,6 +72,7 @@ const capsFor = (name: string, skill: boolean): string => {
 };
 const GUARD_ROW_CAPS = "\x1b[1;38;5;208m", GUARD_ROW_BLOCKED = "\x1b[1;38;5;196m"; // rows the guard asked about / blocked
 const CAPS_OFF = "\x1b[22;39m";
+const SKILL_COLOR = (t: string) => `\x1b[1;38;5;80m${t}${CAPS_OFF}`; // skill rows: bold bright turquoise, label and name
 const GUARD_CAPS = "\x1b[1;38;5;202m"; // guard rows: bold red-orange stock phrase
 const GUARD_TEXT = (t: string) => `\x1b[38;5;208m${t}\x1b[39m`; // then orange
 /** When the guard's reviewer gave no phrase (off, failed): a stand-in, the same one for the same call. */
@@ -622,7 +623,7 @@ export default function (pi: ExtensionAPI) {
 					const state = ctx.isPartial ? theme.fg("warning", "●") : ctx.isError ? theme.fg("error", "✗") : theme.fg("success", "✓");
 					const time = ctx.durationMs != null ? theme.fg("dim", ` ${fmtDur(ctx.durationMs)} ·`) : "";
 					const skill = skillOf(toolName, args);
-					const head = `${theme.fg("dim", "▸")} ${state} ${theme.fg("toolTitle", skill ? "skill" : label(toolName))}${time} `;
+					const head = `${theme.fg("dim", "▸")} ${state} ${skill ? SKILL_COLOR("skill") : theme.fg("toolTitle", label(toolName))}${time} `;
 					lastInvalidate = ctx.invalidate;
 					const raw = skill ?? argSummary(args);
 					// The AI intent when there is one; meanwhile (or for a short call) the plain gist.
@@ -634,7 +635,7 @@ export default function (pi: ExtensionAPI) {
 							const text = cut(intent ?? raw, width - 2 - visibleWidth(h));
 							const g = guardAsked.get(ctx.toolCallId)?.decision;
 							const caps = g ? (/^(blocked|declined)$/.test(g) ? GUARD_ROW_BLOCKED : GUARD_ROW_CAPS) : capsFor(toolName, !!skill);
-							return ["  " + h + (intent ? styled(text, (t) => theme.fg("dim", t), caps, true) : theme.fg("dim", text))];
+							return ["  " + h + (intent ? styled(text, (t) => theme.fg("dim", t), caps, true) : skill ? SKILL_COLOR(text) : theme.fg("dim", text))];
 						},
 						invalidate() {},
 					};
