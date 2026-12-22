@@ -112,6 +112,7 @@ const TONES = [
 	"mechanical: a machine reporting its own workings",
 	"futuristic: a starship or sci-fi console",
 	"anachronistic: a Roman, medieval or Victorian voice misplaced in a computer",
+	"scientific jargon: a term from physics, chemistry, biology or lab practice that fits the work",
 	"dry-funny: a deadpan remark that fits what the call does",
 	"intellectual: a concept, theorem, philosopher or Latin tag that fits the work",
 ];
