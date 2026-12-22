@@ -235,6 +235,7 @@ export default function (pi: ExtensionAPI) {
 						// sessionId routes the request (Go wants x-opencode-session).
 						{
 							maxTokens: 300,
+							temperature: 1.3, // varied glibs: the same kind of call should not always get the same word
 							signal: AbortSignal.timeout(20_000),
 							sessionId: lastCtx?.sessionManager?.getSessionId?.(),
 						},
