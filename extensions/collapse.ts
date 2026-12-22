@@ -112,15 +112,14 @@ const TONES = [
 	"mechanical: a machine reporting its own workings",
 	"futuristic: a starship or sci-fi console",
 	"anachronistic: a Roman, medieval or Victorian voice misplaced in a computer",
-	"dry-funny: a deadpan understatement",
-	"intellectual: a philosopher, a theorem, a Latin tag",
-	"farcical: an absurd remark said with a completely straight face",
+	"dry-funny: a deadpan remark that fits what the call does",
+	"intellectual: a concept, theorem, philosopher or Latin tag that fits the work",
 ];
 const pickTone = () => TONES[Math.floor(Math.random() * TONES.length)];
 const GLIB_RULES =
 	"The glib comes first: ALL CAPITALS, ending in a full stop, ONE word in most labels, or a tight phrase of two or three words; never a sentence. " +
 	"Each request names the tone to use; never name the tone itself. " +
-	"The glib is an aside, a mood or a flourish: it need not describe the work or repeat its words. ";
+	"The glib must suit what the call does (a flourish on the work, not a random remark) without repeating the statement's words. The whole label stays short: glib at most 3 words, statement at most 8 words. ";
 const SYSTEM =
 	"You write ultra-short activity-log labels for a coding agent. Reply with ONLY the label: a glib, then a plain lower-case 3 to 8 word statement of exactly what the call does. " +
 	GLIB_RULES +
@@ -251,7 +250,9 @@ export default function (pi: ExtensionAPI) {
 						},
 					).result();
 					const out = (msg.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join(" ");
-					const label = oneLine(job.kind === "think" ? out : (out.split("\n").find((l: string) => l.trim()) ?? "")).replace(/^["'`]+|["'`.]+$/g, "").slice(0, job.kind === "think" ? 90 : 70);
+					const cap = job.kind === "think" ? 140 : 120; // a runaway label is cut at a word, not mid-word
+					const raw = oneLine(job.kind === "think" ? out : (out.split("\n").find((l: string) => l.trim()) ?? "")).replace(/^["'`]+|["'`.]+$/g, "");
+					const label = raw.length <= cap ? raw : raw.slice(0, cap).replace(/\s+\S*$/, "");
 					// A reply about the request ("Your message got cut off... could you send...") is not a label.
 					if (/\?$|^(your message|could you|please|sorry|i can't|i cannot)\b/i.test(label)) throw new Error(`not a label: ${label.slice(0, 60)}`);
 					if (!label || msg.stopReason === "error") throw new Error(`empty (${msg.stopReason ?? "no text"}${msg.errorMessage ? `: ${msg.errorMessage}` : ""})`);
