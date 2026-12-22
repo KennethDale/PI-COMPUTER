@@ -107,27 +107,30 @@ function cut(s: string, max: number): string {
 const AI_MODEL: [string, string] = ["opencode-go", "deepseek-v4.1-flash"]; // alt: ["opencode-go", "glm-5.3-flash"]
 const CACHE_FILE = join(homedir(), ".pi/agent/collapse-labels.json");
 const LEDGER = join(homedir(), ".pi/agent/go-bg-usage.jsonl"); // shared with quota.ts
+/** The model cannot pick a tone at random (it settles on one theme), so the code draws one per label. */
+const TONES = [
+	"mechanical: a machine reporting its own workings",
+	"futuristic: a starship or sci-fi console",
+	"anachronistic: a Roman, medieval or Victorian voice misplaced in a computer",
+	"dry-funny: a deadpan understatement",
+	"intellectual: a philosopher, a theorem, a Latin tag",
+	"farcical: an absurd remark said with a completely straight face",
+];
+const pickTone = () => TONES[Math.floor(Math.random() * TONES.length)];
+const GLIB_RULES =
+	"The glib comes first: ALL CAPITALS, ending in a full stop, ONE word in most labels, or a tight phrase of two or three words; never a sentence. " +
+	"Each request names the tone to use; never name the tone itself. " +
+	"The glib is an aside, a mood or a flourish: it need not describe the work or repeat its words. ";
 const SYSTEM =
-	"You write ultra-short activity-log labels for a coding agent. Reply with ONLY the label: first a glib, a stock phrase in capitals " +
-	"ending in a full stop, One word is best; two or three are fine when they make a tight phrase, never a loose string of words. Choose the glib FIRST: pick a tone, then a word or phrase in that tone (never name the tone itself), before you look at the call. " +
-	"It is an aside, a mood or a flourish, and need not describe the call or repeat its words. " +
-	"Its tone is one of: mechanical (a machine reporting its own workings), futuristic (starship console), anachronistic " +
-	"(a steam-age, medieval or Roman voice misplaced in a computer), dry-funny, intellectual (a concept or name), or farcical " +
-	"said with a completely straight face. Vary the tone from row to row. " +
-	"(flavour only, make a fresh one each time: 'RECALIBRATING.', 'COGS ENGAGED.', 'TELEMETRY.', 'HUZZAH.', 'BY THE AQUEDUCTS.', 'EMPIRICISM.', 'SOLEMNLY.'), " +
-	"then a plain 3 to 8 word statement of exactly what the call does, " +
-	"e.g. 'TELEMETRY. checking disk usage on nimbus' or 'HUZZAH. restarting the plex container'. No quotes, no markdown.";
+	"You write ultra-short activity-log labels for a coding agent. Reply with ONLY the label: a glib, then a plain lower-case 3 to 8 word statement of exactly what the call does. " +
+	GLIB_RULES +
+	"Shape: 'GLIB. checking disk usage on nimbus'. No quotes, no markdown.";
 const THINK_SYSTEM =
-	"You write ultra-short activity-log labels for a coding agent's private reasoning, in the same shape as its tool-call labels: " +
-	"a glib in capitals ending in a full stop, One word is best; two or three are fine when they make a tight phrase, never a loose string of words. Choose the glib FIRST: pick a tone, then a word or phrase in that tone (never name the tone itself), before you look at the reasoning. " +
-	"It is an aside, a mood or a flourish, and need not describe the work or repeat its words. " +
-	"Its tone is one of: mechanical (a machine reporting its own workings), futuristic (starship console), anachronistic " +
-	"(a steam-age, medieval or Roman voice misplaced in a computer), dry-funny, intellectual (a concept or name), or farcical " +
-	"said with a completely straight face. Vary the tone from row to row. " +
-	"(flavour only, make a fresh one each time: 'DELIBERATING.', 'OCCAM.', 'HEISENBUG.', 'GEARS TURNING.', 'FORSOOTH.', 'GRAVELY.'), " +
-	"then a plain 4 to 10 word statement of exactly what is being decided, checked or planned, with conversational deletion " +
+	"You write ultra-short activity-log labels for a coding agent's private reasoning, in the same shape as its tool-call labels. " +
+	"Reply with ONLY the label: a glib, then a plain 4 to 10 word statement of exactly what is being decided, checked or planned, with conversational deletion " +
 	"(no subjects, articles or auxiliaries: 'choosing between overlay and inline expansion'). Name the concrete thing. " +
-	"Never use 'I', 'you' or 'the agent'. Reply with ONLY the label, no quotes, no markdown.";
+	GLIB_RULES +
+	"Never use 'I', 'you' or 'the agent'. Shape: 'GLIB. choosing between overlay and inline expansion'. No quotes, no markdown.";
 const KIND_HINT: Record<string, string> = {
 	think: "Label what the agent is working out or deciding, from its private reasoning:\n\n",
 	tool: "Label what this tool call is for, from its name and arguments:\n\n",
@@ -237,12 +240,12 @@ export default function (pi: ExtensionAPI) {
 					const model = { ...found, thinkingLevelMap: { ...(found.thinkingLevelMap ?? {}), off: "off" } };
 					const msg = await reg.streamSimple(
 						model,
-						{ systemPrompt: job.kind === "think" ? THINK_SYSTEM : SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: KIND_HINT[job.kind] + job.text + avoidNote() }], timestamp: Date.now() }] },
+						{ systemPrompt: job.kind === "think" ? THINK_SYSTEM : SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: KIND_HINT[job.kind] + job.text + `\n\nTone for the glib: ${pickTone()}.` + avoidNote() }], timestamp: Date.now() }] },
 						// No `reasoning` option + the off override above = thinking disabled. Headroom stays in case it thinks anyway.
 						// sessionId routes the request (Go wants x-opencode-session).
 						{
 							maxTokens: 300,
-							temperature: 1.3, // varied glibs: the same kind of call should not always get the same word
+							temperature: 1.2, // varied glibs: the same kind of call should not always get the same word
 							signal: AbortSignal.timeout(20_000),
 							sessionId: lastCtx?.sessionManager?.getSessionId?.(),
 						},
