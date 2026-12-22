@@ -138,7 +138,7 @@ const KIND_HINT: Record<string, string> = {
 const labelCache = new Map<string, string>();
 /** The last glibs handed out, newest last: listed in each request as words not to reuse. */
 const recentGlibs: string[] = [];
-const RECENT_MAX = 12;
+const RECENT_MAX = 40;
 const glibOf = (label: string) => /^((?:[A-Z][A-Z0-9\'&,!?-]*\.?\s+)+?)(?=[^A-Z]|$)/.exec(label + " ")?.[1]?.trim().replace(/\.$/, "") ?? "";
 const avoidNote = () => (recentGlibs.length ? `\n\nDo not use these glibs or close variants, they were used recently: ${recentGlibs.join(", ")}.` : "");
 try {
