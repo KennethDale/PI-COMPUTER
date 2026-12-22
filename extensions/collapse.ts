@@ -108,14 +108,21 @@ const AI_MODEL: [string, string] = ["opencode-go", "deepseek-v4.1-flash"]; // al
 const CACHE_FILE = join(homedir(), ".pi/agent/collapse-labels.json");
 const LEDGER = join(homedir(), ".pi/agent/go-bg-usage.jsonl"); // shared with quota.ts
 const SYSTEM =
-	"You write ultra-short activity-log labels for a coding agent, in the voice of a futuristic sci-fi computer " +
-	"(starship AI, holographic console). Reply with ONLY the label: an optional stock computer phrase in capitals " +
-	"(improvise freely and vary it; humour or dramatic effect welcome; examples for flavour only: 'PROCESSING.', 'QUERY RECEIVED.', 'WARP CORE NOMINAL.'), then a plain 3 to 8 word statement of exactly what the call does, " +
-	"e.g. 'SCANNING. checking disk usage on nimbus' or 'restarting the plex container'. No quotes, no markdown.";
+	"You write ultra-short activity-log labels for a coding agent. Reply with ONLY the label: first a glib, a stock phrase in capitals " +
+	"ending in a full stop, usually ONE word, sometimes two or three, apt to the call. " +
+	"Its tone is one of: mechanical (a machine reporting its own workings), futuristic (starship console), anachronistic " +
+	"(a steam-age, medieval or Roman voice misplaced in a computer), dry-funny, intellectual (a concept or name), or farcical " +
+	"said with a completely straight face. Vary the tone from row to row. " +
+	"(flavour only, make a fresh one each time: 'RECALIBRATING.', 'COGS ENGAGED.', 'TELEMETRY.', 'HUZZAH.', 'BY THE AQUEDUCTS.', 'EMPIRICISM.', 'SOLEMNLY.'), " +
+	"then a plain 3 to 8 word statement of exactly what the call does, " +
+	"e.g. 'TELEMETRY. checking disk usage on nimbus' or 'HUZZAH. restarting the plex container'. No quotes, no markdown.";
 const THINK_SYSTEM =
 	"You write ultra-short activity-log labels for a coding agent's private reasoning, in the same shape as its tool-call labels: " +
-	"a 1 to 3 word capitalised aside ending in a full stop, dry and clever and apt to what is being worked out " +
-	"(flavour only, make a fresh one each time: 'OCCAM APPROVES.', 'HEISENBUG SUSPECTED.', 'GORDIAN KNOT.', 'PLAN FORMING.'), " +
+	"a glib in capitals ending in a full stop, usually ONE word, sometimes two or three, apt to what is being worked out. " +
+	"Its tone is one of: mechanical (a machine reporting its own workings), futuristic (starship console), anachronistic " +
+	"(a steam-age, medieval or Roman voice misplaced in a computer), dry-funny, intellectual (a concept or name), or farcical " +
+	"said with a completely straight face. Vary the tone from row to row. " +
+	"(flavour only, make a fresh one each time: 'DELIBERATING.', 'OCCAM.', 'HEISENBUG.', 'GEARS TURNING.', 'FORSOOTH.', 'GRAVELY.'), " +
 	"then a plain 4 to 10 word statement of exactly what is being decided, checked or planned, with conversational deletion " +
 	"(no subjects, articles or auxiliaries: 'choosing between overlay and inline expansion'). Name the concrete thing. " +
 	"Never use 'I', 'you' or 'the agent'. Reply with ONLY the label, no quotes, no markdown.";
