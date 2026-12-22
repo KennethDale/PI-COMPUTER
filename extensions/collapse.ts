@@ -13,7 +13,7 @@
  */
 import { AssistantMessageComponent, type ExtensionAPI, getMarkdownTheme, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Box, Container, Markdown, matchesKey, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
@@ -145,6 +145,7 @@ const labelCache = new Map<string, string>();
 /** The last glibs handed out, newest last: listed in each request as words not to reuse. */
 const recentGlibs: string[] = [];
 const RECENT_MAX = 40;
+const CACHE_MAX = 10_000; // ~1 MB on disk
 const glibOf = (label: string) => /^((?:[A-Z][A-Z0-9\'&,!?-]*\.?\s+)+?)(?=[^A-Z]|$)/.exec(label + " ")?.[1]?.trim().replace(/\.$/, "") ?? "";
 const avoidNote = () => (recentGlibs.length ? `\n\nDo not use these glibs or close variants, they were used recently: ${recentGlibs.join(", ")}.` : "");
 try {
@@ -155,8 +156,15 @@ const saveCache = () => {
 	clearTimeout(saveTimer);
 	saveTimer = setTimeout(() => {
 		try {
-			const all = [...labelCache.entries()].slice(-3000);
-			writeFileSync(CACHE_FILE, JSON.stringify(Object.fromEntries(all)), { mode: 0o600 });
+			// Several pi processes share the file: merge what the others saved, or each save drops their
+			// labels and their rows are paid for again after the next /reload.
+			let disk: Record<string, string> = {};
+			try { disk = JSON.parse(readFileSync(CACHE_FILE, "utf8")); } catch {}
+			for (const [k, v] of Object.entries(disk)) if (!labelCache.has(k)) labelCache.set(k, String(v));
+			const all = [...labelCache.entries()].slice(-CACHE_MAX);
+			const tmp = `${CACHE_FILE}.${process.pid}.tmp`;
+			writeFileSync(tmp, JSON.stringify(Object.fromEntries(all)), { mode: 0o600 });
+			renameSync(tmp, CACHE_FILE);
 		} catch {}
 	}, 2000);
 };
@@ -362,7 +370,13 @@ export default function (pi: ExtensionAPI) {
 	};
 	const thinkLine = (c: any, text: string, width: number): string => {
 		const th = lastTheme, fg = (col: string, t: string) => (th ? th.fg(col, t) : t);
-		const done = c.lastMessage?.stopReason != null;
+		// A run is finished once a later block has started or the agent is idle. (stopReason is set on
+		// partial messages too, so testing it labelled every streamed chunk of the thinking: new text each time.)
+		const content = c.lastMessage?.content ?? [];
+		const runs = thinkingRuns(c.lastMessage);
+		let idle = true;
+		try { idle = lastCtx?.isIdle?.() ?? true; } catch {}
+		const done = content[content.length - 1]?.type !== "thinking" || text !== runs[runs.length - 1] || idle;
 		// While it streams the first sentence shows live; once done the AI label replaces it.
 		const intent = done ? aiIntent("think", text, () => { c.invalidate?.(); lastInvalidate?.(); }) : undefined;
 		const h = `${fg("dim", "▸")} `;
@@ -634,7 +648,10 @@ export default function (pi: ExtensionAPI) {
 					// The AI intent when there is one; meanwhile (or for a short call) the plain gist.
 					return {
 						render(width: number) {
-							const intent = !skill ? aiIntent("tool", `${label(toolName)}: ${String(args?.command ?? args?.code ?? raw)}`, ctx.invalidate) : undefined;
+							// Only once the arguments have finished streaming: every streamed chunk is new text (a new cache
+							// key), and asking on each one paid for dozens of labels per call that were never shown.
+							const settled = ctx.argsComplete || ctx.executionStarted || !ctx.isPartial;
+							const intent = !skill && settled ? aiIntent("tool", `${label(toolName)}: ${String(args?.command ?? args?.code ?? raw)}`, ctx.invalidate) : undefined;
 							// Once the call is done and its summary is in, the "✓" and time hide, the tool name stays (it shows when expanded).
 							const h = intent && !ctx.isPartial ? `${theme.fg("dim", "▸")} ${theme.fg("toolTitle", label(toolName))} ` : head;
 							const text = cut(intent ?? raw, width - 2 - visibleWidth(h));
