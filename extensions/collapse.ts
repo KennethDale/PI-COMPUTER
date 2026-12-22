@@ -109,7 +109,8 @@ const CACHE_FILE = join(homedir(), ".pi/agent/collapse-labels.json");
 const LEDGER = join(homedir(), ".pi/agent/go-bg-usage.jsonl"); // shared with quota.ts
 const SYSTEM =
 	"You write ultra-short activity-log labels for a coding agent. Reply with ONLY the label: first a glib, a stock phrase in capitals " +
-	"ending in a full stop, usually ONE word, sometimes two or three, apt to the call. " +
+	"ending in a full stop, One word is best; two or three are fine when they make a tight phrase, never a loose string of words. Choose the glib FIRST: pick a tone, then a word or phrase in that tone (never name the tone itself), before you look at the call. " +
+	"It is an aside, a mood or a flourish, and need not describe the call or repeat its words. " +
 	"Its tone is one of: mechanical (a machine reporting its own workings), futuristic (starship console), anachronistic " +
 	"(a steam-age, medieval or Roman voice misplaced in a computer), dry-funny, intellectual (a concept or name), or farcical " +
 	"said with a completely straight face. Vary the tone from row to row. " +
@@ -118,7 +119,8 @@ const SYSTEM =
 	"e.g. 'TELEMETRY. checking disk usage on nimbus' or 'HUZZAH. restarting the plex container'. No quotes, no markdown.";
 const THINK_SYSTEM =
 	"You write ultra-short activity-log labels for a coding agent's private reasoning, in the same shape as its tool-call labels: " +
-	"a glib in capitals ending in a full stop, usually ONE word, sometimes two or three, apt to what is being worked out. " +
+	"a glib in capitals ending in a full stop, One word is best; two or three are fine when they make a tight phrase, never a loose string of words. Choose the glib FIRST: pick a tone, then a word or phrase in that tone (never name the tone itself), before you look at the reasoning. " +
+	"It is an aside, a mood or a flourish, and need not describe the work or repeat its words. " +
 	"Its tone is one of: mechanical (a machine reporting its own workings), futuristic (starship console), anachronistic " +
 	"(a steam-age, medieval or Roman voice misplaced in a computer), dry-funny, intellectual (a concept or name), or farcical " +
 	"said with a completely straight face. Vary the tone from row to row. " +
@@ -131,6 +133,11 @@ const KIND_HINT: Record<string, string> = {
 	tool: "Label what this tool call is for, from its name and arguments:\n\n",
 };
 const labelCache = new Map<string, string>();
+/** The last glibs handed out, newest last: listed in each request as words not to reuse. */
+const recentGlibs: string[] = [];
+const RECENT_MAX = 12;
+const glibOf = (label: string) => /^((?:[A-Z][A-Z0-9\'&,!?-]*\.?\s+)+?)(?=[^A-Z]|$)/.exec(label + " ")?.[1]?.trim().replace(/\.$/, "") ?? "";
+const avoidNote = () => (recentGlibs.length ? `\n\nDo not use these glibs or close variants, they were used recently: ${recentGlibs.join(", ")}.` : "");
 try {
 	if (existsSync(CACHE_FILE)) for (const [k, v] of Object.entries(JSON.parse(readFileSync(CACHE_FILE, "utf8")))) labelCache.set(k, String(v));
 } catch {}
@@ -230,7 +237,7 @@ export default function (pi: ExtensionAPI) {
 					const model = { ...found, thinkingLevelMap: { ...(found.thinkingLevelMap ?? {}), off: "off" } };
 					const msg = await reg.streamSimple(
 						model,
-						{ systemPrompt: job.kind === "think" ? THINK_SYSTEM : SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: KIND_HINT[job.kind] + job.text }], timestamp: Date.now() }] },
+						{ systemPrompt: job.kind === "think" ? THINK_SYSTEM : SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: KIND_HINT[job.kind] + job.text + avoidNote() }], timestamp: Date.now() }] },
 						// No `reasoning` option + the off override above = thinking disabled. Headroom stays in case it thinks anyway.
 						// sessionId routes the request (Go wants x-opencode-session).
 						{
@@ -246,6 +253,7 @@ export default function (pi: ExtensionAPI) {
 					if (/\?$|^(your message|could you|please|sorry|i can't|i cannot)\b/i.test(label)) throw new Error(`not a label: ${label.slice(0, 60)}`);
 					if (!label || msg.stopReason === "error") throw new Error(`empty (${msg.stopReason ?? "no text"}${msg.errorMessage ? `: ${msg.errorMessage}` : ""})`);
 					labelCache.set(job.key, label);
+					{ const g = glibOf(label); if (g) { recentGlibs.push(g); if (recentGlibs.length > RECENT_MAX) recentGlibs.shift(); } }
 					// What the label cost: pi's own session stats (footer, /session) plus the
 					// shared background ledger behind /quota's Go plan estimate.
 					try {
