@@ -82,9 +82,9 @@ const GUARD_CAPS = "\x1b[1;38;5;202m"; // guard rows: bold red-orange stock phra
 const GUARD_TEXT = (t: string) => `\x1b[38;5;208m${t}\x1b[39m`; // then orange
 /** When the guard's reviewer gave no phrase (off, failed): a stand-in, the same one for the same call. */
 const GUARD_GLIBS: Record<string, string[]> = {
-	asked: ["CAPTAIN'S AUTHORISATION REQUIRED.", "AWAITING COMMAND CODES.", "BRIDGE CONFIRMATION NEEDED.", "CLEARANCE REQUESTED."],
-	reviewed: ["CLEARANCE GRANTED.", "SHIELDS HOLDING.", "PERIMETER SECURE.", "ACCESS AUTHORISED."],
-	blocked: ["ACCESS DENIED.", "SHIELDS UP.", "INTRUDER REPELLED.", "RED ALERT."],
+	asked: ["PRIVILEGE ESCALATION PENDING.", "AWAITING AUTHENTICATION.", "INTERRUPT RAISED.", "MANUAL OVERRIDE REQUIRED."],
+	reviewed: ["CHECKSUM VERIFIED.", "POLICY SATISFIED.", "ACL MATCHED.", "PREFLIGHT PASSED."],
+	blocked: ["PERMISSION DENIED.", "POLICY VIOLATION.", "PACKET DROPPED.", "CIRCUIT BREAKER TRIPPED."],
 };
 const guardGlib = (kind: string, id: string, glib?: string) => {
 	if (glib && /^[A-Z][A-Z0-9' ,!?.:-]*$/.test(glib)) return /[.!?]$/.test(glib) ? glib : `${glib}.`;
@@ -115,12 +115,12 @@ const CACHE_FILE = join(homedir(), ".pi/agent/collapse-labels.json");
 const LEDGER = join(homedir(), ".pi/agent/go-bg-usage.jsonl"); // shared with quota.ts
 /** The model cannot pick a tone at random (it settles on one theme), so the code draws one per label. */
 const TONES = [
-	"mechanical: a machine reporting its own workings",
-	"futuristic: a starship or sci-fi console",
-	"anachronistic: a Roman, medieval or Victorian voice misplaced in a computer",
+	"systems: a term from kernel, operating system or process internals",
+	"networking: a term from protocols or signalling",
+	"computer science: a term from algorithms, data structures or compilers",
+	"electronics and signals: a term from circuits, signal processing or instrumentation",
 	"scientific jargon: a term from physics, chemistry, biology or lab practice that fits the work",
-	"dry-funny: a deadpan remark that fits what the call does",
-	"intellectual: a concept, theorem, philosopher or Latin tag that fits the work",
+	"engineering operations: a term from control theory, reliability engineering or telemetry",
 ];
 const pickTone = () => TONES[Math.floor(Math.random() * TONES.length)];
 const GLIB_RULES =
