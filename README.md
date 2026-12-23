@@ -12,6 +12,6 @@ As a pi package: `pi install git:github.com/KennethDale/PI-COMPUTER`, or from a 
 
 Labels come from the model set in `AI_MODEL` (default `opencode-go/deepseek-v4.1-flash`). Change it to a model you have. Prompts are `SYSTEM` (tools) and `THINK_SYSTEM` (thinking). Labels are cached in `~/.pi/agent/collapse-labels.json`.
 
-Click a folded row (a tool call or a thinking row) to open it in a window: the same row on top, then the full call and its output, or the full thinking. Esc, `q`, the ✕ or a click outside it closes it (that click does nothing else); arrows, page keys, home/end or the mouse wheel scroll. (Clicks need pi's fullscreen mode, the default.) ctrl+o still unfolds every row in place.
+Click a folded row (a tool call or a thinking row) to open it in a window: the same row on top, then the full call and its output, or the full thinking. Esc, `q` or a single click anywhere (in the window or outside it; a drag to select text does not count) closes it (that click does nothing else); arrows, page keys, home/end or the mouse wheel scroll. (Clicks need pi's fullscreen mode, the default.) ctrl+o still unfolds every row in place.
 
 Row colours (the capitalised phrase): thinking yellow, bash blue, file tools green, web cyan, MCP magenta, codemode violet, subagent pink, skills and other tools teal; a call the guard asked about is orange, one it blocked red.

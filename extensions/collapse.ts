@@ -7,7 +7,7 @@
  * first sentence shows. Rows sit tight together — no blank lines between them —
  * and what each label cost goes to the ledger behind /quota. Click a folded tool
  * row to open it in a window (its row on top, then the full call and output; esc
- * or the ✕ closes it; arrows, page keys or the wheel scroll); ctrl+o
+ * or a click anywhere closes it; arrows, page keys or the wheel scroll); ctrl+o
  * opens or closes them all in place. Failed calls add one red line with the error.
  * `/collapse [on|off]` switches the behaviour.
  */
@@ -430,7 +430,7 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	/** The window a clicked row opens in (tool or thinking): the row on top (the same line as in the chat), then the
-	 *  full call and output, or the full thinking. esc, q, a click on ✕ or a click outside it closes; arrows, page keys, home/end and
+	 *  full call and output, or the full thinking. esc, q, or a click anywhere (in the window or outside it) closes; arrows, page keys, home/end and
 	 *  the wheel scroll. The body is taken from the tool component once per width (and again while it runs). */
 	let modalOpen = false;
 	const strip = (ls: readonly string[]) => { const a = [...ls]; while (a.length && !visibleWidth(a[0])) a.shift(); while (a.length && !visibleWidth(a[a.length - 1])) a.pop(); return a; };
@@ -518,8 +518,8 @@ export default function (pi: ExtensionAPI) {
 				},
 				handleMouse(event: any) {
 					if (event.type === "wheel") { scroll(event.wheelDelta ?? 0); return { handled: true }; }
-					// ✕: the last few columns of the row line (line 1)
-					if (event.type === "click" && event.button === "left" && event.y === 1 && event.x >= event.width - 5) { close(); return { handled: true }; }
+					// A single left click anywhere in the window closes it (a drag to select text is not a click).
+					if (event.type === "click" && event.button === "left") { close(); return { handled: true }; }
 					return { handled: true, render: false };
 				},
 				invalidate() { cacheW = -1; },
