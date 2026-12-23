@@ -121,6 +121,7 @@ const TONES = [
 	"electronics and signals: a term from circuits, signal processing or instrumentation",
 	"scientific jargon: a term from physics, chemistry, biology or lab practice that fits the work",
 	"engineering operations: a term from control theory, reliability engineering or telemetry",
+	"dry-funny: a deadpan engineer's joke that fits what the call does",
 ];
 const pickTone = () => TONES[Math.floor(Math.random() * TONES.length)];
 const GLIB_RULES =
