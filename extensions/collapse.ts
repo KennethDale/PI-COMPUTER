@@ -468,6 +468,7 @@ export default function (pi: ExtensionAPI) {
 				closed = true;
 				if (origDispatch) tui.dispatchMouseToOverlay = origDispatch;
 				modalOpen = false;
+				(globalThis as any).__piSound?.("close");
 				done();
 			};
 			// pi needs a component behind every handled result (presses make it the target of the release and click).
@@ -547,7 +548,10 @@ export default function (pi: ExtensionAPI) {
 				handleMouse(event: any) {
 					// A click on a folded row opens it in a window instead of unfolding it in place.
 					if (event.type === "click" && event.button === "left" && G.__collapseOn && collapsed && !this.c.expanded && openModal(this.c)) return { handled: true };
-					return this.c.handleMouse?.(this.trimmed ? { ...event, y: event.y + 1, height: event.height + 1 } : event);
+					const wasOpen = !!this.c.expanded;
+					const r = this.c.handleMouse?.(this.trimmed ? { ...event, y: event.y + 1, height: event.height + 1 } : event);
+					if (event.type === "click" && !!this.c.expanded !== wasOpen) (globalThis as any).__piSound?.(this.c.expanded ? "expand" : "minimize");
+					return r;
 				},
 				invalidate() {
 					this.c.invalidate?.();
