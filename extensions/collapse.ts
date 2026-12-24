@@ -457,6 +457,7 @@ export default function (pi: ExtensionAPI) {
 		const ui = lastCtx?.ui;
 		if (modalOpen || typeof ui?.custom !== "function") return false;
 		modalOpen = true;
+		(globalThis as any).__piSound?.("expand");
 		void ui.custom((tui: any, theme: any, _kb: any, done: (v?: unknown) => void) => {
 			let top = 0, cacheW = -1, cache = { head: [] as string[], body: [] as string[] }, lastH = 10, at = 0;
 			// While open, the window owns the mouse: events outside it don't reach the chat (so a click on another
@@ -550,7 +551,7 @@ export default function (pi: ExtensionAPI) {
 					if (event.type === "click" && event.button === "left" && G.__collapseOn && collapsed && !this.c.expanded && openModal(this.c)) return { handled: true };
 					const wasOpen = !!this.c.expanded;
 					const r = this.c.handleMouse?.(this.trimmed ? { ...event, y: event.y + 1, height: event.height + 1 } : event);
-					if (event.type === "click" && !!this.c.expanded !== wasOpen) (globalThis as any).__piSound?.(this.c.expanded ? "expand" : "minimize");
+					if (event.type === "click" && !!this.c.expanded !== wasOpen) (globalThis as any).__piSound?.(this.c.expanded ? "expand" : "fold");
 					return r;
 				},
 				invalidate() {
